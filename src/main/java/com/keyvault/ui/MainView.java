@@ -309,7 +309,12 @@ final class MainView extends BorderPane {
     private void buildTable() {
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         table.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
-        table.setPlaceholder(muted("No items match."));
+        Button emptySamples = new Button("Add sample key/values");
+        emptySamples.getStyleClass().add("accent");
+        emptySamples.setOnAction(a -> host.loadSamples());
+        VBox empty = new VBox(10, muted("No items here yet."), emptySamples);
+        empty.setAlignment(Pos.CENTER);
+        table.setPlaceholder(empty);
         TableColumn<Entry, String> star = new TableColumn<>("");
         star.setMaxWidth(40); star.setMinWidth(40);
         star.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().favorite() ? "★" : "☆"));
