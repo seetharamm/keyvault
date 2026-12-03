@@ -52,6 +52,7 @@ final class MainView extends BorderPane {
         void exportVault();
         void importVault();
         boolean dark();
+        String storageInfo();
         List<String> databases();
         String activeDb();
         void switchDb(String name);
@@ -183,6 +184,12 @@ final class MainView extends BorderPane {
         for (Map.Entry<String, Long> c : store.categories().entrySet()) {
             sidebar.getChildren().add(navItem("📁", c.getKey(), "cat:" + c.getKey(), c.getValue().intValue()));
         }
+        Region fill = new Region();
+        VBox.setVgrow(fill, Priority.ALWAYS);
+        String info = host.storageInfo();
+        Label save = muted(info == null ? "💾  Memory only — not saved" : "💾  Encrypted & auto-saved\n" + info);
+        save.setStyle("-fx-font-size: 11px; -fx-padding: 0 6 0 6;");
+        sidebar.getChildren().addAll(fill, save);
     }
 
     private ToggleButton navItem(String icon, String text, String id, int count) {

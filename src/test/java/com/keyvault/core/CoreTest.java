@@ -140,4 +140,42 @@ class CoreTest {
         assertEquals("dev", w.activeName());
         assertThrows(KeyStore.StoreException.class, () -> w.delete("dev"));
     }
+
+    @Test
+    void vaultPersistsAllDatabasesWithHistory(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        MutableClock c = new MutableClock();
+        Workspace w = new Workspace(c, "dev");
+        Entry e = w.active().create("k", "v1", "A", "note\nline", true, Duration.ofDays(2));
+        c.now = c.now.plusSeconds(5);
+        w.active().update(e.id(), "k", "v2", "A", "note\nline", true, null, true);
+        w.create("stage").create("s", "sv", "", "", false, null);
+        w.switchTo("stage");
+
+        java.nio.file.Path f = dir.resolve("sub/vault.kvdb");
+        Vault v = Vault.create(f, "master-pass-1".toCharArray());
+        v.save(w.snapshot(), w.activeName());
+        v.save(w.snapshot(), w.activeName());
+        assertTrue(java.nio.file.Files.exists(dir.resolve("sub/vault.kvdb.bak")));
+        assertFalse(new String(java.nio.file.Files.readAllBytes(f), java.nio.charset.StandardCharsets.ISO_8859_1).contains("v2"));
+
+        Vault.Opened o = Vault.open(f, "master-pass-1".toCharArray());
+        Workspace w2 = new Workspace(c, "x");
+        w2.load(o.dbs(), o.active());
+        assertEquals(List.of("dev", "stage"), w2.names());
+        assertEquals("stage", w2.activeName());
+        Entry back = w2.get("dev").all().get(0);
+        assertEquals("v2", back.value());
+        assertEquals("note\nline", back.note());
+        assertEquals("v1", back.history().get(0).value());
+        assertEquals(e.id(), back.id());
+        assertNotNull(back.expiresAt());
+
+        assertThrows(VaultFile.BadPasswordException.class, () -> Vault.open(f, "wrong-pass-123".toCharArray()));
+        byte[] raw = java.nio.file.Files.readAllBytes(f);
+        raw[raw.length - 3] ^= 1;
+        java.nio.file.Files.write(f, raw);
+        assertThrows(VaultFile.BadPasswordException.class, () -> Vault.open(f, "master-pass-1".toCharArray()));
+        java.nio.file.Files.write(f, new byte[40]);
+        assertThrows(java.security.GeneralSecurityException.class, () -> Vault.open(f, "master-pass-1".toCharArray()));
+    }
 }

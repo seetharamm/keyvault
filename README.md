@@ -1,6 +1,6 @@
 # KeyVault
 
-An in-memory key/value dashboard in JavaFX, styled after Windows 11 password managers. Nothing is written to disk unless you export.
+An in-memory key/value dashboard in JavaFX, styled after Windows 11 password managers. Data is kept in an encrypted vault file.
 
 ## Run
 
@@ -13,7 +13,8 @@ mvn test            # unit tests
 
 ## Features
 
-- Master password to lock the session (in memory only; PBKDF2 hash, lockout delay after 3 bad attempts, auto-lock after 5 min idle)
+- Encrypted file storage: all databases auto-save to `~/.keyvault/vault.kvdb` (AES-256-GCM, key from your master password via PBKDF2 210k; atomic writes, previous copy kept as `.bak`, file mode 600). First run asks you to create the master password; later runs ask for it to unlock. **A forgotten master password cannot be recovered.** Set `KEYVAULT_HOME` to use another folder.
+- Lock screen (lockout delay after 3 bad attempts, auto-lock after 5 min idle)
 - Multiple databases (dev, test, stage, …): pick one in the toolbar, ＋ create, ✎ rename, 🗑 delete. Each has its own items and categories; export/import applies to the selected one. Starts with `dev`.
 - Dashboard: totals, favorites, expiring soon, memory use, items by category
 - Create / edit / delete / favorite items with category, note and optional expiry (5 min – 30 days; expired items are purged automatically)
@@ -23,8 +24,8 @@ mvn test            # unit tests
 - Encrypted export/import (`.kvlt`: AES-256-GCM, PBKDF2-SHA256 210k iterations); import skips duplicate keys
 - Light and dark themes; shortcuts: Ctrl/⌘+N new, Ctrl/⌘+F search, Ctrl/⌘+L lock
 
-All data is lost when the app closes — export first if you want to keep it.
+Export/import (`.kvlt`) is separate: use it to share or back up a single database with its own password.
 
 ## Test hooks
 
-`KEYVAULT_DEMO=1` seeds sample data and skips the lock screen. `KEYVAULT_SHOT=/path.png` saves a snapshot and exits; combine with `KEYVAULT_VIEW=all|fav|soon|dialog`, `KEYVAULT_SELECT=1` and `KEYVAULT_DARK=true`, `KEYVAULT_ICON=/path.png` (export the app icon), `KEYVAULT_DB=stage` (demo mode seeds dev, test and stage).
+`KEYVAULT_DEMO=1` seeds sample data, skips the lock screen and does not read or write the vault file. `KEYVAULT_SHOT=/path.png` saves a snapshot and exits; combine with `KEYVAULT_VIEW=all|fav|soon|dialog`, `KEYVAULT_SELECT=1` and `KEYVAULT_DARK=true`, `KEYVAULT_ICON=/path.png` (export the app icon), `KEYVAULT_DB=stage` (demo mode seeds dev, test and stage).

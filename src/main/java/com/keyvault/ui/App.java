@@ -3,6 +3,7 @@ package com.keyvault.ui;
 import com.keyvault.core.Entry;
 import com.keyvault.core.KeyStore;
 import com.keyvault.core.MasterLock;
+import com.keyvault.core.Vault;
 import com.keyvault.core.VaultFile;
 import com.keyvault.core.Workspace;
 import java.io.File;
@@ -46,6 +47,11 @@ public final class App extends Application implements MainView.Host {
     private final StackPane root = new StackPane();
     private final StackPane content = new StackPane();
     private final Label toast = new Label();
+    private final boolean persistent = System.getenv("KEYVAULT_DEMO") == null;
+    private final java.nio.file.Path vaultPath = java.nio.file.Path.of(
+            System.getenv().getOrDefault("KEYVAULT_HOME", System.getProperty("user.home") + "/.keyvault"), "vault.kvdb");
+    private Vault vault;
+    private PauseTransition saveTimer;
     private Stage stage;
     private MainView main;
     private boolean dark;
@@ -88,15 +94,14 @@ public final class App extends Application implements MainView.Host {
         stage.setMinHeight(560);
         stage.setScene(scene);
 
-        ws.addStoreListener(() -> Platform.runLater(() -> { if (main != null && !locked) main.refresh(); }));
-        ws.addListener(() -> Platform.runLater(() -> { if (!locked) showMain(); }));
+        ws.addStoreListener(() -> Platform.runLater(() -> { scheduleSave(); if (main != null && !locked) main.refresh(); }));
+        ws.addListener(() -> Platform.runLater(() -> { scheduleSave(); if (!locked) showMain(); }));
         Timeline tick = new Timeline(new KeyFrame(Duration.seconds(1), e -> {
             ws.purgeExpired();
             if (!locked && System.currentTimeMillis() - lastActive > IDLE_LOCK_SECONDS * 1000L) lockNow();
         }));
         tick.setCycleCount(Timeline.INDEFINITE);
         tick.play();
-        stage.setOnCloseRequest(e -> ws.clearAll());
 
         if (System.getenv("KEYVAULT_DEMO") != null) {
             DemoData.seed(ws);
@@ -122,6 +127,61 @@ public final class App extends Application implements MainView.Host {
         }
     }
 
+    /** Returns an error message, or null when the password was accepted. */
+    private String checkPassword(char[] p, boolean create) {
+        if (lock.isSet()) return lock.verify(p) ? null : "Incorrect password";
+        if (create) {
+            lock.set(p);
+            if (!persistent) return null;
+            try {
+                vault = Vault.create(vaultPath, p);
+                vault.save(ws.snapshot(), ws.activeName());
+                return null;
+            } catch (Exception ex) {
+                vault = null;
+                return "Could not create the vault file: " + ex.getMessage();
+            }
+        }
+        try {
+            Vault.Opened o = Vault.open(vaultPath, p);
+            ws.load(o.dbs(), o.active());
+            vault = o.vault();
+            lock.set(p);
+            return null;
+        } catch (VaultFile.BadPasswordException ex) {
+            return "Incorrect password";
+        } catch (Exception ex) {
+            return "Cannot open the vault: " + ex.getMessage();
+        }
+    }
+
+    private void scheduleSave() {
+        if (vault == null) return;
+        if (saveTimer != null) saveTimer.stop();
+        saveTimer = new PauseTransition(Duration.millis(400));
+        saveTimer.setOnFinished(e -> saveNow());
+        saveTimer.play();
+    }
+
+    private void saveNow() {
+        Vault v = vault;
+        if (v == null) return;
+        try {
+            v.save(ws.snapshot(), ws.activeName());
+        } catch (Exception ex) {
+            toast("Auto-save failed: " + ex.getMessage());
+        }
+    }
+
+    @Override
+    public void stop() {
+        saveNow();
+        vault = null;
+        ws.clearAll();
+    }
+
+    @Override public String storageInfo() { return persistent ? vaultPath.toString() : null; }
+
     private KeyStore store() { return ws.active(); }
 
     private void applyTheme() {
@@ -132,7 +192,9 @@ public final class App extends Application implements MainView.Host {
     private void showLock() {
         locked = true;
         main = null;
-        content.getChildren().setAll(new LockView(lock, () -> showMain()));
+        boolean create = !lock.isSet() && !(persistent && Vault.exists(vaultPath));
+        content.getChildren().setAll(new LockView(create, persistent ? vaultPath.toString() : null,
+                p -> checkPassword(p, create), () -> showMain()));
     }
 
     private void showMain() {

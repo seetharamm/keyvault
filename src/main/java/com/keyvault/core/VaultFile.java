@@ -9,7 +9,9 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import javax.crypto.AEADBadTagException;
 import javax.crypto.Cipher;
@@ -68,7 +70,7 @@ public final class VaultFile {
         }
     }
 
-    private static SecretKey key(char[] password, byte[] salt) throws GeneralSecurityException {
+    static SecretKey key(char[] password, byte[] salt) throws GeneralSecurityException {
         PBEKeySpec spec = new PBEKeySpec(password, salt, ITERATIONS, 256);
         try {
             return new SecretKeySpec(SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded(), "AES");
@@ -77,16 +79,42 @@ public final class VaultFile {
         }
     }
 
+    /** Parsed contents of a persisted vault: databases in order plus the active one. */
+    record Dump(Map<String, List<Entry>> dbs, String active) {}
+
     // One entry per line; every field is Base64 so tabs and newlines in values are harmless.
-    static String serialize(List<Entry> entries) {
+    static String serialize(List<Entry> entries) { return lines(entries, false); }
+
+    static String serializeAll(Map<String, List<Entry>> dbs, String active) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("A\t").append(b64(active)).append('\n');
+        for (Map.Entry<String, List<Entry>> d : dbs.entrySet()) {
+            sb.append("D\t").append(b64(d.getKey())).append('\n');
+            sb.append(lines(d.getValue(), true));
+        }
+        return sb.toString();
+    }
+
+    private static String b64(String s) { return Base64.getEncoder().encodeToString(s.getBytes(StandardCharsets.UTF_8)); }
+
+    private static String lines(List<Entry> entries, boolean history) {
         StringBuilder sb = new StringBuilder();
         for (Entry e : entries) {
-            String[] f = {e.id().toString(), e.key(), e.value(), e.category(), e.note(), e.favorite() ? "1" : "0",
-                    Long.toString(e.createdAt().toEpochMilli()), Long.toString(e.updatedAt().toEpochMilli()),
-                    e.expiresAt() == null ? "" : Long.toString(e.expiresAt().toEpochMilli())};
-            for (int i = 0; i < f.length; i++) {
+            List<String> f = new ArrayList<>(List.of(e.id().toString(), e.key(), e.value(), e.category(), e.note(),
+                    e.favorite() ? "1" : "0", Long.toString(e.createdAt().toEpochMilli()),
+                    Long.toString(e.updatedAt().toEpochMilli()),
+                    e.expiresAt() == null ? "" : Long.toString(e.expiresAt().toEpochMilli())));
+            if (history) {
+                StringBuilder h = new StringBuilder();
+                for (Entry.Version v : e.history()) {
+                    if (h.length() > 0) h.append(',');
+                    h.append(v.at().toEpochMilli()).append(':').append(b64(v.value()));
+                }
+                f.add(h.toString());
+            }
+            for (int i = 0; i < f.size(); i++) {
                 if (i > 0) sb.append('\t');
-                sb.append(Base64.getEncoder().encodeToString(f[i].getBytes(StandardCharsets.UTF_8)));
+                sb.append(b64(f.get(i)));
             }
             sb.append('\n');
         }
@@ -95,20 +123,43 @@ public final class VaultFile {
 
     static List<Entry> parse(String text) throws GeneralSecurityException {
         List<Entry> out = new ArrayList<>();
+        for (List<Entry> l : parseAll(text).dbs().values()) out.addAll(l);
+        return out;
+    }
+
+    static Dump parseAll(String text) throws GeneralSecurityException {
+        Map<String, List<Entry>> dbs = new LinkedHashMap<>();
+        String active = null;
+        List<Entry> cur = null;
         for (String line : text.split("\n")) {
             if (line.isEmpty()) continue;
             String[] p = line.split("\t", -1);
-            if (p.length != 9) throw new GeneralSecurityException("Corrupt export file");
             try {
-                String[] f = new String[9];
-                for (int i = 0; i < 9; i++) f[i] = new String(Base64.getDecoder().decode(p[i]), StandardCharsets.UTF_8);
-                out.add(new Entry(UUID.fromString(f[0]), f[1], f[2], f[3].isBlank() ? KeyStore.DEFAULT_CATEGORY : f[3], f[4],
+                if (p.length == 2 && p[0].equals("A")) { active = unb64(p[1]); continue; }
+                if (p.length == 2 && p[0].equals("D")) {
+                    cur = dbs.computeIfAbsent(unb64(p[1]), k -> new ArrayList<>());
+                    continue;
+                }
+                if (p.length != 9 && p.length != 10) throw new GeneralSecurityException("Corrupt export file");
+                if (cur == null) cur = dbs.computeIfAbsent("default", k -> new ArrayList<>());
+                String[] f = new String[p.length];
+                for (int i = 0; i < p.length; i++) f[i] = unb64(p[i]);
+                List<Entry.Version> hist = new ArrayList<>();
+                if (f.length == 10 && !f[9].isEmpty()) {
+                    for (String h : f[9].split(",")) {
+                        int c = h.indexOf(':');
+                        hist.add(new Entry.Version(Instant.ofEpochMilli(Long.parseLong(h.substring(0, c))), unb64(h.substring(c + 1))));
+                    }
+                }
+                cur.add(new Entry(UUID.fromString(f[0]), f[1], f[2], f[3].isBlank() ? KeyStore.DEFAULT_CATEGORY : f[3], f[4],
                         "1".equals(f[5]), Instant.ofEpochMilli(Long.parseLong(f[6])), Instant.ofEpochMilli(Long.parseLong(f[7])),
-                        f[8].isEmpty() ? null : Instant.ofEpochMilli(Long.parseLong(f[8])), List.of()));
-            } catch (IllegalArgumentException | java.time.DateTimeException e) {
+                        f[8].isEmpty() ? null : Instant.ofEpochMilli(Long.parseLong(f[8])), hist));
+            } catch (IllegalArgumentException | IndexOutOfBoundsException | java.time.DateTimeException e) {
                 throw new GeneralSecurityException("Corrupt export file");
             }
         }
-        return out;
+        return new Dump(dbs, active);
     }
+
+    private static String unb64(String s) { return new String(Base64.getDecoder().decode(s), StandardCharsets.UTF_8); }
 }

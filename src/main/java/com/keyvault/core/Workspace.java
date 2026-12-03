@@ -52,12 +52,37 @@ public final class Workspace {
     public synchronized KeyStore create(String name) throws KeyStore.StoreException {
         String n = valid(name, null);
         if (dbs.size() >= MAX_DBS) throw new KeyStore.StoreException("At most " + MAX_DBS + " databases");
-        KeyStore s = new KeyStore(clock);
-        s.addListener(() -> { for (Runnable r : storeListeners) r.run(); });
+        KeyStore s = newStore();
         dbs.put(n, s);
         if (active == null) active = n;
         fire();
         return s;
+    }
+
+    private KeyStore newStore() {
+        KeyStore s = new KeyStore(clock);
+        s.addListener(() -> { for (Runnable r : storeListeners) r.run(); });
+        return s;
+    }
+
+    /** Copy of every database's entries, in order. */
+    public synchronized Map<String, List<Entry>> snapshot() {
+        Map<String, List<Entry>> out = new LinkedHashMap<>();
+        for (Map.Entry<String, KeyStore> e : dbs.entrySet()) out.put(e.getKey(), e.getValue().all());
+        return out;
+    }
+
+    /** Replaces everything with the given databases (used when opening a saved vault). */
+    public synchronized void load(Map<String, List<Entry>> data, String activeName) {
+        dbs.clear();
+        for (Map.Entry<String, List<Entry>> d : data.entrySet()) {
+            KeyStore s = newStore();
+            s.merge(d.getValue());
+            dbs.put(d.getKey(), s);
+        }
+        if (dbs.isEmpty()) dbs.put("dev", newStore());
+        active = dbs.containsKey(activeName) ? activeName : dbs.keySet().iterator().next();
+        fire();
     }
 
     public synchronized void switchTo(String name) {

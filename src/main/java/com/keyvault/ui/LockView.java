@@ -1,6 +1,7 @@
 package com.keyvault.ui;
 
 import com.keyvault.core.MasterLock;
+import java.util.function.Function;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -15,13 +16,19 @@ final class LockView extends StackPane {
     private int failures;
     private long lockedUntil;
 
-    LockView(MasterLock lock, Runnable onUnlocked) {
-        boolean create = !lock.isSet();
+    /**
+     * @param create   true to ask for a new password (with confirmation)
+     * @param location where the vault is saved, or null when nothing is persisted
+     * @param submit   checks or applies the password; returns an error message, or null on success
+     */
+    LockView(boolean create, String location, Function<char[], String> submit, Runnable onUnlocked) {
         Label logo = new Label("🔑");
         logo.getStyleClass().add("lock-logo");
         Label title = new Label(create ? "Welcome to KeyVault" : "KeyVault is locked");
         title.getStyleClass().add("lock-title");
-        Label sub = new Label(create ? "Create a master password to protect this session. It is kept in memory only."
+        String where = location == null ? "It is kept in memory only."
+                : "Your data is encrypted with it and saved to " + location + ".";
+        Label sub = new Label(create ? "Create a master password. " + where + " It cannot be recovered if forgotten."
                 : "Enter your master password to continue.");
         sub.getStyleClass().add("muted");
         sub.setWrapText(true);
@@ -48,19 +55,20 @@ final class LockView extends StackPane {
                 if (create) {
                     if (p.length < MasterLock.MIN_LENGTH) { err.setText("Use at least " + MasterLock.MIN_LENGTH + " characters"); return; }
                     if (!pw.getText().equals(confirm.getText())) { err.setText("Passwords do not match"); return; }
-                    lock.set(p);
-                    onUnlocked.run();
-                    return;
+                } else {
+                    long now = System.currentTimeMillis();
+                    if (now < lockedUntil) {
+                        err.setText("Too many attempts. Try again in " + ((lockedUntil - now + 999) / 1000) + " s");
+                        return;
+                    }
                 }
-                long now = System.currentTimeMillis();
-                if (now < lockedUntil) {
-                    err.setText("Too many attempts. Try again in " + ((lockedUntil - now + 999) / 1000) + " s");
-                    return;
+                String e = submit.apply(p);
+                if (e == null) { failures = 0; onUnlocked.run(); return; }
+                if (!create) {
+                    failures++;
+                    if (failures >= 3) lockedUntil = System.currentTimeMillis() + Math.min(30_000L, 2_000L * (1L << Math.min(failures - 3, 4)));
                 }
-                if (lock.verify(p)) { failures = 0; onUnlocked.run(); return; }
-                failures++;
-                if (failures >= 3) lockedUntil = now + Math.min(30_000L, 2_000L * (1L << Math.min(failures - 3, 4)));
-                err.setText("Incorrect password");
+                err.setText(e);
                 pw.clear();
             } finally {
                 MasterLock.wipe(p);
