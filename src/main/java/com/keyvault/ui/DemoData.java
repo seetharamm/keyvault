@@ -13,7 +13,14 @@ final class DemoData {
         seed(ws.active());
         try {
             KeyStore t = ws.create("test");
-            t.create("test.db.password", "test-pass-1", "Database", "", false, null);
+            t.create("test.db.url", "jdbc:postgresql://test-db:5432/app", "Database", "Test Postgres", false, null);
+            t.create("test.db.user", "app_test", "Database", "", false, null);
+            t.create("test.db.password", "test-pass-1", "Database", "", true, null);
+            t.create("test.redis.password", "r3dis-T3st!", "Cache", "", false, null);
+            t.create("test.api.key", "tst_1a2b3c4d5e6f7a8b", "API", "Sandbox key", true, null);
+            t.create("test.jwt.secret", "dGVzdC1qd3Qtc2VjcmV0LXZhbHVl", "Auth", "Signing secret", false, null);
+            t.create("test.s3.access", "AKIATESTEXAMPLE1234", "Cloud", "", false, Duration.ofDays(14));
+            t.create("test.smtp.password", "mailtrap-demo-pw", "Email", "Mailtrap", false, Duration.ofHours(6));
             ws.create("stage").create("stage.api.key", "stg_9f8e7d6c5b4a", "API", "", true, null);
         } catch (KeyStore.StoreException e) {
             throw new IllegalStateException(e);
