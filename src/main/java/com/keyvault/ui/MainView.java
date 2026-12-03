@@ -332,10 +332,10 @@ final class MainView extends BorderPane {
                 });
             }
         });
-        TableColumn<Entry, String> key = col("Key", e -> e.key(), 160);
-        TableColumn<Entry, String> val = col("Value", e -> "••••••••••", 90);
+        TableColumn<Entry, String> key = col("Key", e -> e.key(), 150);
+        TableColumn<Entry, String> val = col("Value", e -> sensitive(e) ? "••••••••••" : e.value(), 120);
         TableColumn<Entry, String> cat = col("Category", Entry::category, 105);
-        TableColumn<Entry, String> upd = col("Updated", e -> SHORT.format(e.updatedAt()), 120);
+        TableColumn<Entry, String> upd = col("Updated", e -> SHORT.format(e.updatedAt()), 130);
         TableColumn<Entry, String> exp = col("Expires", e -> e.expiresAt() == null ? "Never" : SHORT.format(e.expiresAt()), 120);
         key.setCellFactory(c -> styled(e -> "cell-key"));
         val.setCellFactory(c -> styled(e -> "cell-val"));
@@ -428,6 +428,12 @@ final class MainView extends BorderPane {
             }
         };
     }
+
+    private static final java.util.regex.Pattern SECRET =
+            java.util.regex.Pattern.compile("pass(word|wd)?|pwd|secret|token|private|credential", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    /** Password-type entries stay masked; everything else is shown in clear. */
+    static boolean sensitive(Entry e) { return SECRET.matcher(e.key()).find() || SECRET.matcher(e.category()).find(); }
 
     private UUID lastSingle;
 
@@ -531,7 +537,8 @@ final class MainView extends BorderPane {
         Label k = new Label(e.key());
         k.getStyleClass().add("detail-title");
         k.setWrapText(true);
-        Label value = new Label(revealed ? e.value() : "••••••••••••");
+        boolean secret = sensitive(e);
+        Label value = new Label(!secret || revealed ? e.value() : "••••••••••••");
         value.getStyleClass().add("value-box");
         value.setWrapText(true);
         value.setMaxWidth(Double.MAX_VALUE);
@@ -540,7 +547,7 @@ final class MainView extends BorderPane {
         Button copy = new Button("Copy");
         copy.getStyleClass().add("accent");
         copy.setOnAction(a -> host.copy(e.value(), "Value"));
-        HBox vb = new HBox(8, reveal, copy);
+        HBox vb = secret ? new HBox(8, reveal, copy) : new HBox(8, copy);
 
         detail.getChildren().addAll(k, field("Value"), value, vb,
                 field("Category"), new Label(e.category()));

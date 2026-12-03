@@ -37,3 +37,7 @@ Ctrl/⌘-click or Shift-click rows (Ctrl/⌘+A for all). The side panel then off
 ## Samples
 
 The **Samples** toolbar button adds ~23 example key/values to the active database (existing keys are skipped), handy for trying the app on a real vault. Delete them with multi-select.
+
+## Masking
+
+Values are shown in clear. Only password-type entries (key or category containing pass, password, pwd, secret, token, private or credential) are masked and get Reveal/Hide.
