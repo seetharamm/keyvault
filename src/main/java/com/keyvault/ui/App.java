@@ -343,8 +343,11 @@ public final class App extends Application implements MainView.Host {
     }
 
     @Override
-    public void exportVault() {
-        if (store().all().isEmpty()) { toast("Nothing to export"); return; }
+    public void exportVault() { exportEntries(store().all()); }
+
+    @Override
+    public void exportEntries(java.util.List<com.keyvault.core.Entry> entries) {
+        if (entries.isEmpty()) { toast("Nothing to export"); return; }
         char[] pw = askPassword("Export vault", "Choose a password to encrypt the export file.", true);
         if (pw == null) return;
         FileChooser fc = new FileChooser();
@@ -354,8 +357,8 @@ public final class App extends Application implements MainView.Host {
         File f = fc.showSaveDialog(stage);
         if (f == null) { MasterLock.wipe(pw); return; }
         try {
-            Files.write(f.toPath(), VaultFile.encrypt(pw, store().all()));
-            toast("Exported " + store().all().size() + " items");
+            Files.write(f.toPath(), VaultFile.encrypt(pw, entries));
+            toast("Exported " + entries.size() + " items");
         } catch (Exception ex) {
             toast("Export failed: " + ex.getMessage());
         } finally {

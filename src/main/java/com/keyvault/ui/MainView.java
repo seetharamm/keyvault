@@ -49,6 +49,7 @@ final class MainView extends BorderPane {
         void lockNow();
         void toggleTheme();
         void exportVault();
+        void exportEntries(List<Entry> entries);
         void importVault();
         boolean dark();
         String storageInfo();
@@ -302,7 +303,7 @@ final class MainView extends BorderPane {
 
     private void buildTable() {
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
-        table.getSelectionModel().setSelectionMode(SelectionMode.SINGLE);
+        table.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
         table.setPlaceholder(muted("No items match."));
         TableColumn<Entry, String> star = new TableColumn<>("");
         star.setMaxWidth(40); star.setMinWidth(40);
@@ -349,21 +350,36 @@ final class MainView extends BorderPane {
         table.getColumns().addAll(List.of(key, val, copy, cat, upd, exp));
         table.setOnKeyPressed(ev -> {
             if (ev.getCode() == javafx.scene.input.KeyCode.C && ev.isShortcutDown()) {
-                sel(e -> host.copy(e.value(), "Value of " + e.key()));
+                List<Entry> m = selectedEntries();
+                if (m.size() > 1) copyPairs(m);
+                else sel(e -> host.copy(e.value(), "Value of " + e.key()));
                 ev.consume();
             }
         });
-        table.getSelectionModel().selectedItemProperty().addListener((o, a, e) -> {
-            if (a == null || e == null || !a.id().equals(e.id())) revealed = false;
+        table.getSelectionModel().getSelectedItems().addListener((javafx.collections.ListChangeListener<Entry>) ch -> {
+            List<Entry> m = selectedEntries();
+            if (m.size() > 1) { revealed = false; lastSingle = null; showMulti(m); return; }
+            Entry e = m.isEmpty() ? null : m.get(0);
+            UUID id = e == null ? null : e.id();
+            if (!java.util.Objects.equals(id, lastSingle)) revealed = false;
+            lastSingle = id;
             showDetail(e);
         });
         MenuItem copyV = new MenuItem("Copy value"), copyK = new MenuItem("Copy key"), edit = new MenuItem("Edit…"),
                 del = new MenuItem("Delete");
-        copyV.setOnAction(a -> sel(e -> host.copy(e.value(), "Value")));
-        copyK.setOnAction(a -> sel(e -> host.copy(e.key(), "Key")));
+        MenuItem copyKV = new MenuItem("Copy selected as key=value");
+        copyV.setOnAction(a -> { List<Entry> m = selectedEntries();
+            if (m.size() > 1) host.copy(m.stream().map(Entry::value).collect(java.util.stream.Collectors.joining("\n")), m.size() + " values");
+            else sel(e -> host.copy(e.value(), "Value")); });
+        copyK.setOnAction(a -> { List<Entry> m = selectedEntries();
+            if (m.size() > 1) host.copy(m.stream().map(Entry::key).collect(java.util.stream.Collectors.joining("\n")), m.size() + " keys");
+            else sel(e -> host.copy(e.key(), "Key")); });
+        copyKV.setOnAction(a -> copyPairs(selectedEntries()));
         edit.setOnAction(a -> sel(host::editItem));
-        del.setOnAction(a -> sel(this::confirmDelete));
-        table.setContextMenu(new ContextMenu(copyV, copyK, edit, del));
+        del.setOnAction(a -> confirmDeleteAll(selectedEntries()));
+        ContextMenu cm = new ContextMenu(copyV, copyK, copyKV, edit, del);
+        cm.setOnShowing(ev -> edit.setDisable(selectedEntries().size() != 1));
+        table.setContextMenu(cm);
         table.setRowFactory(t -> {
             javafx.scene.control.TableRow<Entry> r = new javafx.scene.control.TableRow<>();
             r.setOnMouseClicked(ev -> { if (ev.getClickCount() == 2 && !r.isEmpty()) host.editItem(r.getItem()); });
@@ -382,6 +398,56 @@ final class MainView extends BorderPane {
         return c;
     }
 
+    private UUID lastSingle;
+
+    private List<Entry> selectedEntries() { return new java.util.ArrayList<>(table.getSelectionModel().getSelectedItems()); }
+
+    private void copyPairs(List<Entry> m) {
+        host.copy(m.stream().map(e -> e.key() + "=" + e.value()).collect(java.util.stream.Collectors.joining("\n")),
+                m.size() + " key=value pairs");
+    }
+
+    private void showMulti(List<Entry> m) {
+        detail.getChildren().clear();
+        Label t = new Label(m.size() + " items selected");
+        t.getStyleClass().add("detail-title");
+        Button pairs = new Button("Copy as key=value");
+        pairs.getStyleClass().add("accent");
+        pairs.setOnAction(a -> copyPairs(m));
+        Button vals = new Button("Copy values");
+        vals.setOnAction(a -> host.copy(m.stream().map(Entry::value).collect(java.util.stream.Collectors.joining("\n")), m.size() + " values"));
+        Button keys = new Button("Copy keys");
+        keys.setOnAction(a -> host.copy(m.stream().map(Entry::key).collect(java.util.stream.Collectors.joining("\n")), m.size() + " keys"));
+        boolean allFav = m.stream().allMatch(Entry::favorite);
+        Button fav = new Button(allFav ? "★ Unfavorite" : "☆ Favorite");
+        fav.setOnAction(a -> m.forEach(e -> store.setFavorite(e.id(), !allFav)));
+        Button exp = new Button("Export selected…");
+        exp.setOnAction(a -> host.exportEntries(m));
+        Button del = new Button("Delete " + m.size() + " items");
+        del.getStyleClass().add("danger");
+        del.setOnAction(a -> confirmDeleteAll(m));
+        VBox keysList = new VBox(4);
+        m.stream().limit(12).forEach(e -> keysList.getChildren().add(muted(e.key())));
+        if (m.size() > 12) keysList.getChildren().add(muted("… and " + (m.size() - 12) + " more"));
+        detail.getChildren().addAll(t, field("Selected"), keysList, field("Actions"),
+                new HBox(8, pairs, vals), new HBox(8, keys, fav), exp, del);
+    }
+
+    private void confirmDeleteAll(List<Entry> m) {
+        if (m.isEmpty()) return;
+        if (m.size() == 1) { confirmDelete(m.get(0)); return; }
+        Alert a = new Alert(Alert.AlertType.CONFIRMATION, "Delete " + m.size() + " selected items? This cannot be undone.", ButtonType.CANCEL, ButtonType.OK);
+        a.setHeaderText(null);
+        a.setTitle("Delete items");
+        a.getDialogPane().getStylesheets().add(MainView.class.getResource("/keyvault.css").toExternalForm());
+        a.getDialogPane().getStyleClass().addAll("root", "dialog");
+        if (host.dark()) a.getDialogPane().getStyleClass().add("dark");
+        a.showAndWait().filter(b -> b == ButtonType.OK).ifPresent(b -> {
+            m.forEach(e -> store.delete(e.id()));
+            host.toast("Deleted " + m.size() + " items");
+        });
+    }
+
     private void sel(java.util.function.Consumer<Entry> c) {
         Entry e = table.getSelectionModel().getSelectedItem();
         if (e != null) c.accept(e);
@@ -389,13 +455,17 @@ final class MainView extends BorderPane {
 
     private Node buildItems() {
         List<Entry> rows = filtered();
-        UUID keep = table.getSelectionModel().getSelectedItem() == null ? null : table.getSelectionModel().getSelectedItem().id();
+        java.util.Set<UUID> keep = new java.util.HashSet<>();
+        table.getSelectionModel().getSelectedItems().forEach(e -> keep.add(e.id()));
         table.setItems(FXCollections.observableArrayList(rows));
-        Entry again = keep == null ? null : rows.stream().filter(e -> e.id().equals(keep)).findFirst().orElse(null);
-        if (again != null) table.getSelectionModel().select(again); else showDetail(null);
-        if (again == null && System.getenv("KEYVAULT_SELECT") != null && !rows.isEmpty()) {
+        table.getSelectionModel().clearSelection();
+        List<Entry> again = rows.stream().filter(e -> keep.contains(e.id())).toList();
+        again.forEach(e -> table.getSelectionModel().select(e));
+        if (again.isEmpty()) showDetail(null);
+        if (again.isEmpty() && System.getenv("KEYVAULT_SELECT") != null && !rows.isEmpty()) {
             revealed = true;
             table.getSelectionModel().select(0);
+            if ("multi".equals(System.getenv("KEYVAULT_SELECT"))) table.getSelectionModel().selectRange(0, Math.min(4, rows.size()));
         }
 
         String t = switch (view) {

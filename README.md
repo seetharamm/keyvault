@@ -28,4 +28,8 @@ Export/import (`.kvlt`) is separate: use it to share or back up a single databas
 
 ## Test hooks
 
-`KEYVAULT_DEMO=1` seeds sample data, skips the lock screen and does not read or write the vault file. `KEYVAULT_SHOT=/path.png` saves a snapshot and exits; combine with `KEYVAULT_VIEW=all|fav|soon|dialog`, `KEYVAULT_SELECT=1` and `KEYVAULT_DARK=true`, `KEYVAULT_ICON=/path.png` (export the app icon), `KEYVAULT_DB=stage` (demo mode seeds dev, test and stage).
+`KEYVAULT_DEMO=1` seeds sample data, skips the lock screen and does not read or write the vault file. `KEYVAULT_SHOT=/path.png` saves a snapshot and exits; combine with `KEYVAULT_VIEW=all|fav|soon|dialog`, `KEYVAULT_SELECT=1|multi` and `KEYVAULT_DARK=true`, `KEYVAULT_ICON=/path.png` (export the app icon), `KEYVAULT_DB=stage` (demo mode seeds dev, test and stage).
+
+## Multi-select
+
+Ctrl/⌘-click or Shift-click rows (Ctrl/⌘+A for all). The side panel then offers Copy as `key=value`, Copy values, Copy keys, Favorite, Export selected and Delete. Ctrl/⌘+C copies `key=value` lines.
