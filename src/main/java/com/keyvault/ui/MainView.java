@@ -1,0 +1,443 @@
+package com.keyvault.ui;
+
+import com.keyvault.core.Entry;
+import com.keyvault.core.KeyStore;
+import com.keyvault.core.PasswordGenerator;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import javafx.beans.property.SimpleStringProperty;
+import javafx.collections.FXCollections;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
+import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.ContextMenu;
+import javafx.scene.control.Label;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.ProgressBar;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.control.SelectionMode;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableView;
+import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
+
+/** Toolbar, navigation sidebar, dashboard and item list with detail pane. */
+final class MainView extends BorderPane {
+
+    /** Services the view needs from the application shell. */
+    interface Host {
+        void copy(String text, String what);
+        void toast(String msg);
+        void newItem();
+        void editItem(Entry e);
+        void lockNow();
+        void toggleTheme();
+        void exportVault();
+        void importVault();
+        boolean dark();
+    }
+
+    private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm").withZone(ZoneId.systemDefault());
+
+    private static final DateTimeFormatter SHORT = DateTimeFormatter.ofPattern("d MMM, HH:mm").withZone(ZoneId.systemDefault());
+
+    private final KeyStore store;
+    private final Host host;
+    private final TextField search = new TextField();
+    private final VBox sidebar = new VBox(2);
+    private final ToggleGroup nav = new ToggleGroup();
+    private final VBox centre = new VBox();
+    private final TableView<Entry> table = new TableView<>();
+    private final VBox detail = new VBox(10);
+    private String view = "dashboard";
+    private boolean revealed;
+
+    MainView(KeyStore store, Host host) {
+        this.store = store;
+        this.host = host;
+        getStyleClass().add("main");
+        setTop(buildToolbar());
+        sidebar.getStyleClass().add("sidebar");
+        sidebar.setPrefWidth(220);
+        setLeft(sidebar);
+        centre.getStyleClass().add("centre");
+        setCenter(centre);
+        buildTable();
+        search.textProperty().addListener((o, a, v) -> {
+            if (!v.isBlank() && view.equals("dashboard")) view = "all";
+            refresh();
+        });
+        refresh();
+    }
+
+    void focusSearch() { search.requestFocus(); search.selectAll(); }
+
+    void showView(String v) { view = v; refresh(); }
+
+    private Node buildToolbar() {
+        Label brand = new Label("🔑  KeyVault");
+        brand.getStyleClass().add("brand");
+        search.setPromptText("Search keys, categories, notes   (Ctrl+F)");
+        search.getStyleClass().add("search");
+        search.setPrefWidth(380);
+        Button add = new Button("＋  New item");
+        add.getStyleClass().add("accent");
+        add.setOnAction(a -> host.newItem());
+        Button theme = new Button(host.dark() ? "☀" : "🌙");
+        theme.getStyleClass().add("subtle");
+        theme.setOnAction(a -> host.toggleTheme());
+        Button exp = new Button("Export");
+        exp.getStyleClass().add("subtle");
+        exp.setOnAction(a -> host.exportVault());
+        Button imp = new Button("Import");
+        imp.getStyleClass().add("subtle");
+        imp.setOnAction(a -> host.importVault());
+        Button lock = new Button("🔒  Lock");
+        lock.getStyleClass().add("subtle");
+        lock.setOnAction(a -> host.lockNow());
+        Region sp1 = new Region(), sp2 = new Region();
+        HBox.setHgrow(sp1, Priority.ALWAYS);
+        HBox.setHgrow(sp2, Priority.ALWAYS);
+        HBox bar = new HBox(14, brand, sp1, search, sp2, add, exp, imp, theme, lock);
+        bar.setAlignment(Pos.CENTER_LEFT);
+        bar.getStyleClass().add("toolbar");
+        return bar;
+    }
+
+    // ---- refresh ------------------------------------------------------------------------------------------------
+
+    void refresh() {
+        buildSidebar();
+        centre.getChildren().clear();
+        if (view.equals("dashboard") && search.getText().isBlank()) {
+            centre.getChildren().add(buildDashboard());
+        } else {
+            centre.getChildren().add(buildItems());
+        }
+    }
+
+    private List<Entry> filtered() {
+        Instant now = store.now();
+        return store.search(search.getText()).stream().filter(e -> switch (view) {
+            case "fav" -> e.favorite();
+            case "soon" -> e.expiresWithin(now, KeyStore.SOON);
+            default -> view.startsWith("cat:") ? e.category().equalsIgnoreCase(view.substring(4)) : true;
+        }).toList();
+    }
+
+    private void buildSidebar() {
+        sidebar.getChildren().clear();
+        KeyStore.Stats st = store.stats();
+        sidebar.getChildren().addAll(navItem("🏠", "Dashboard", "dashboard", -1), navItem("🗂", "All items", "all", st.total()),
+                navItem("★", "Favorites", "fav", st.favorites()), navItem("⏳", "Expiring soon", "soon", st.expiringSoon()));
+        Label h = new Label("CATEGORIES");
+        h.getStyleClass().add("nav-head");
+        sidebar.getChildren().add(h);
+        for (Map.Entry<String, Long> c : store.categories().entrySet()) {
+            sidebar.getChildren().add(navItem("📁", c.getKey(), "cat:" + c.getKey(), c.getValue().intValue()));
+        }
+    }
+
+    private ToggleButton navItem(String icon, String text, String id, int count) {
+        Label l = new Label(icon + "  " + text);
+        Label n = new Label(count < 0 ? "" : Integer.toString(count));
+        n.getStyleClass().add("badge");
+        Region sp = new Region();
+        HBox.setHgrow(sp, Priority.ALWAYS);
+        HBox row = new HBox(l, sp, n);
+        row.setAlignment(Pos.CENTER_LEFT);
+        ToggleButton b = new ToggleButton();
+        b.setGraphic(row);
+        b.setToggleGroup(nav);
+        b.getStyleClass().add("nav-item");
+        b.setMaxWidth(Double.MAX_VALUE);
+        b.setSelected(id.equalsIgnoreCase(view));
+        b.setOnAction(a -> {
+            view = id;
+            search.clear();
+            refresh();
+        });
+        return b;
+    }
+
+    // ---- dashboard ----------------------------------------------------------------------------------------------
+
+    private Node buildDashboard() {
+        KeyStore.Stats s = store.stats();
+        Label title = new Label("Dashboard");
+        title.getStyleClass().add("page-title");
+        FlowPane cards = new FlowPane(14, 14, stat("Total items", Integer.toString(s.total()), "in memory"),
+                stat("Favorites", Integer.toString(s.favorites()), "starred"),
+                stat("Expiring soon", Integer.toString(s.expiringSoon()), "within 24 hours"),
+                stat("Categories", Integer.toString(s.categories()), "groups"),
+                stat("Memory", s.bytes() < 1024 ? s.bytes() + " B" : String.format("%.1f KB", s.bytes() / 1024.0), "approx. used"));
+
+        VBox cats = new VBox(10);
+        cats.getStyleClass().add("card");
+        cats.setPadding(new Insets(16));
+        cats.setPrefWidth(380);
+        Label ch = new Label("By category");
+        ch.getStyleClass().add("card-title");
+        cats.getChildren().add(ch);
+        long max = store.categories().values().stream().mapToLong(Long::longValue).max().orElse(1);
+        for (Map.Entry<String, Long> c : store.categories().entrySet()) {
+            ProgressBar pb = new ProgressBar(c.getValue() / (double) max);
+            pb.setMaxWidth(Double.MAX_VALUE);
+            Label name = new Label(c.getKey());
+            name.setMinWidth(90);
+            Label cnt = new Label(c.getValue().toString());
+            cnt.getStyleClass().add("muted");
+            HBox row = new HBox(10, name, pb, cnt);
+            row.setAlignment(Pos.CENTER_LEFT);
+            HBox.setHgrow(pb, Priority.ALWAYS);
+            row.setOnMouseClicked(e -> { view = "cat:" + c.getKey(); refresh(); });
+            row.setStyle("-fx-cursor: hand;");
+            cats.getChildren().add(row);
+        }
+        if (store.categories().isEmpty()) cats.getChildren().add(muted("Nothing here yet — add your first item."));
+
+        VBox recent = new VBox(8);
+        recent.getStyleClass().add("card");
+        recent.setPadding(new Insets(16));
+        recent.setPrefWidth(380);
+        Label rh = new Label("Recently updated");
+        rh.getStyleClass().add("card-title");
+        recent.getChildren().add(rh);
+        store.all().stream().sorted((a, b) -> b.updatedAt().compareTo(a.updatedAt())).limit(6).forEach(e -> {
+            Label k = new Label(e.key());
+            Label when = new Label(FMT.format(e.updatedAt()));
+            when.getStyleClass().add("muted");
+            Region sp = new Region();
+            HBox.setHgrow(sp, Priority.ALWAYS);
+            HBox row = new HBox(8, new Label(e.favorite() ? "★" : "•"), k, sp, when);
+            row.setOnMouseClicked(ev -> { view = "all"; refresh(); table.getSelectionModel().select(e); });
+            row.setStyle("-fx-cursor: hand;");
+            recent.getChildren().add(row);
+        });
+        if (store.all().isEmpty()) recent.getChildren().add(muted("No items yet."));
+
+        FlowPane lower = new FlowPane(14, 14, cats, recent);
+        VBox page = new VBox(18, title, cards, lower);
+        page.setPadding(new Insets(24));
+        ScrollPane sp = new ScrollPane(page);
+        sp.setFitToWidth(true);
+        sp.getStyleClass().add("flat-scroll");
+        VBox.setVgrow(sp, Priority.ALWAYS);
+        return sp;
+    }
+
+    private VBox stat(String name, String value, String sub) {
+        Label v = new Label(value);
+        v.getStyleClass().add("stat-value");
+        Label n = new Label(name);
+        n.getStyleClass().add("stat-name");
+        VBox b = new VBox(2, n, v, muted(sub));
+        b.getStyleClass().add("card");
+        b.setPadding(new Insets(14, 18, 14, 18));
+        b.setPrefWidth(172);
+        return b;
+    }
+
+    private static Label muted(String t) {
+        Label l = new Label(t);
+        l.getStyleClass().add("muted");
+        l.setWrapText(true);
+        return l;
+    }
+
+    // ---- items ---------------------------------------------------------------------------------------------------
+
+    private void buildTable() {
+        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+        table.getSelectionModel().setSelectionMode(SelectionMode.SINGLE);
+        table.setPlaceholder(muted("No items match."));
+        TableColumn<Entry, String> star = new TableColumn<>("");
+        star.setMaxWidth(40); star.setMinWidth(40);
+        star.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().favorite() ? "★" : "☆"));
+        star.setCellFactory(c -> new javafx.scene.control.TableCell<>() {
+            @Override protected void updateItem(String s, boolean empty) {
+                super.updateItem(s, empty);
+                setText(empty ? null : s);
+                getStyleClass().remove("star-on");
+                if (!empty && "★".equals(s)) getStyleClass().add("star-on");
+                setOnMouseClicked(e -> {
+                    if (!empty && getTableRow().getItem() != null) {
+                        Entry en = getTableRow().getItem();
+                        store.setFavorite(en.id(), !en.favorite());
+                    }
+                });
+            }
+        });
+        TableColumn<Entry, String> key = col("Key", e -> e.key(), 200);
+        TableColumn<Entry, String> val = col("Value", e -> "••••••••••", 120);
+        TableColumn<Entry, String> cat = col("Category", Entry::category, 120);
+        TableColumn<Entry, String> upd = col("Updated", e -> SHORT.format(e.updatedAt()), 110);
+        TableColumn<Entry, String> exp = col("Expires", e -> e.expiresAt() == null ? "Never" : SHORT.format(e.expiresAt()), 110);
+        table.getColumns().add(star);
+        table.getColumns().addAll(List.of(key, val, cat, upd, exp));
+        table.getSelectionModel().selectedItemProperty().addListener((o, a, e) -> {
+            if (a == null || e == null || !a.id().equals(e.id())) revealed = false;
+            showDetail(e);
+        });
+        MenuItem copyV = new MenuItem("Copy value"), copyK = new MenuItem("Copy key"), edit = new MenuItem("Edit…"),
+                del = new MenuItem("Delete");
+        copyV.setOnAction(a -> sel(e -> host.copy(e.value(), "Value")));
+        copyK.setOnAction(a -> sel(e -> host.copy(e.key(), "Key")));
+        edit.setOnAction(a -> sel(host::editItem));
+        del.setOnAction(a -> sel(this::confirmDelete));
+        table.setContextMenu(new ContextMenu(copyV, copyK, edit, del));
+        table.setRowFactory(t -> {
+            javafx.scene.control.TableRow<Entry> r = new javafx.scene.control.TableRow<>();
+            r.setOnMouseClicked(ev -> { if (ev.getClickCount() == 2 && !r.isEmpty()) host.editItem(r.getItem()); });
+            return r;
+        });
+        detail.getStyleClass().add("detail");
+        detail.setPadding(new Insets(18));
+        detail.setPrefWidth(320);
+        detail.setMinWidth(320);
+    }
+
+    private TableColumn<Entry, String> col(String name, java.util.function.Function<Entry, String> f, double w) {
+        TableColumn<Entry, String> c = new TableColumn<>(name);
+        c.setPrefWidth(w);
+        c.setCellValueFactory(x -> new SimpleStringProperty(f.apply(x.getValue())));
+        return c;
+    }
+
+    private void sel(java.util.function.Consumer<Entry> c) {
+        Entry e = table.getSelectionModel().getSelectedItem();
+        if (e != null) c.accept(e);
+    }
+
+    private Node buildItems() {
+        List<Entry> rows = filtered();
+        UUID keep = table.getSelectionModel().getSelectedItem() == null ? null : table.getSelectionModel().getSelectedItem().id();
+        table.setItems(FXCollections.observableArrayList(rows));
+        Entry again = keep == null ? null : rows.stream().filter(e -> e.id().equals(keep)).findFirst().orElse(null);
+        if (again != null) table.getSelectionModel().select(again); else showDetail(null);
+        if (again == null && System.getenv("KEYVAULT_SELECT") != null && !rows.isEmpty()) {
+            revealed = true;
+            table.getSelectionModel().select(0);
+        }
+
+        String t = switch (view) {
+            case "fav" -> "Favorites";
+            case "soon" -> "Expiring soon";
+            default -> view.startsWith("cat:") ? view.substring(4) : "All items";
+        };
+        Label title = new Label(search.getText().isBlank() ? t : "Search results");
+        title.getStyleClass().add("page-title");
+        Label count = muted(rows.size() + (rows.size() == 1 ? " item" : " items"));
+        HBox head = new HBox(12, title, count);
+        head.setAlignment(Pos.BASELINE_LEFT);
+        head.setPadding(new Insets(20, 24, 10, 24));
+        VBox left = new VBox(table);
+        left.setPadding(new Insets(0, 0, 16, 24));
+        VBox.setVgrow(table, Priority.ALWAYS);
+        HBox body = new HBox(14, left, detail);
+        HBox.setHgrow(left, Priority.ALWAYS);
+        body.setPadding(new Insets(0, 24, 0, 0));
+        VBox box = new VBox(head, body);
+        VBox.setVgrow(body, Priority.ALWAYS);
+        VBox.setVgrow(box, Priority.ALWAYS);
+        return box;
+    }
+
+    private void showDetail(Entry e) {
+        detail.getChildren().clear();
+        if (e == null) {
+            detail.getChildren().add(muted("Select an item to see its details."));
+            return;
+        }
+        Label k = new Label(e.key());
+        k.getStyleClass().add("detail-title");
+        k.setWrapText(true);
+        Label value = new Label(revealed ? e.value() : "••••••••••••");
+        value.getStyleClass().add("value-box");
+        value.setWrapText(true);
+        value.setMaxWidth(Double.MAX_VALUE);
+        Button reveal = new Button(revealed ? "Hide" : "Reveal");
+        reveal.setOnAction(a -> { revealed = !revealed; showDetail(e); });
+        Button copy = new Button("Copy");
+        copy.getStyleClass().add("accent");
+        copy.setOnAction(a -> host.copy(e.value(), "Value"));
+        HBox vb = new HBox(8, reveal, copy);
+
+        int s = PasswordGenerator.strength(e.value());
+        ProgressBar bar = new ProgressBar(s / 4.0);
+        bar.setMaxWidth(Double.MAX_VALUE);
+        if (s > 0) bar.getStyleClass().add("s" + s);
+
+        detail.getChildren().addAll(k, field("Value"), value, vb, field("Strength"), bar, muted(PasswordGenerator.label(s)),
+                field("Category"), new Label(e.category()));
+        if (!e.note().isBlank()) detail.getChildren().addAll(field("Note"), muted(e.note()));
+        detail.getChildren().addAll(field("Created"), new Label(FMT.format(e.createdAt())), field("Updated"),
+                new Label(FMT.format(e.updatedAt())), field("Expires"), new Label(expiryText(e)));
+        if (!e.history().isEmpty()) {
+            detail.getChildren().add(field("History (" + e.history().size() + ")"));
+            for (Entry.Version v : e.history().stream().limit(3).toList()) {
+                Button restore = new Button("Copy");
+                restore.getStyleClass().add("subtle");
+                restore.setOnAction(a -> host.copy(v.value(), "Previous value"));
+                Region sp = new Region();
+                HBox.setHgrow(sp, Priority.ALWAYS);
+                HBox row = new HBox(8, muted(FMT.format(v.at())), sp, restore);
+                row.setAlignment(Pos.CENTER_LEFT);
+                detail.getChildren().add(row);
+            }
+        }
+        Button fav = new Button(e.favorite() ? "★ Unfavorite" : "☆ Favorite");
+        fav.setOnAction(a -> store.setFavorite(e.id(), !e.favorite()));
+        Button edit = new Button("Edit");
+        edit.setOnAction(a -> host.editItem(e));
+        Button del = new Button("Delete");
+        del.getStyleClass().add("danger");
+        del.setOnAction(a -> confirmDelete(e));
+        HBox actions = new HBox(8, fav, edit, del);
+        Region fill = new Region();
+        VBox.setVgrow(fill, Priority.ALWAYS);
+        detail.getChildren().addAll(fill, actions);
+    }
+
+    private String expiryText(Entry e) {
+        if (e.expiresAt() == null) return "Never";
+        Duration d = Duration.between(store.now(), e.expiresAt());
+        String rel = d.toDays() > 0 ? d.toDays() + " d" : d.toHours() > 0 ? d.toHours() + " h" : Math.max(d.toMinutes(), 0) + " min";
+        return FMT.format(e.expiresAt()) + "  (in " + rel + ")";
+    }
+
+    private static Label field(String t) {
+        Label l = new Label(t.toUpperCase());
+        l.getStyleClass().add("field-label");
+        return l;
+    }
+
+    private void confirmDelete(Entry e) {
+        Alert a = new Alert(Alert.AlertType.CONFIRMATION, "Delete \"" + e.key() + "\"? This cannot be undone.", ButtonType.CANCEL,
+                ButtonType.OK);
+        a.setHeaderText(null);
+        a.setTitle("Delete item");
+        a.getDialogPane().getStylesheets().add(MainView.class.getResource("/keyvault.css").toExternalForm());
+        a.getDialogPane().getStyleClass().addAll("root", "dialog");
+        if (host.dark()) a.getDialogPane().getStyleClass().add("dark");
+        a.showAndWait().filter(b -> b == ButtonType.OK).ifPresent(b -> {
+            store.delete(e.id());
+            host.toast("Deleted " + e.key());
+        });
+    }
+}

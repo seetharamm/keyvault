@@ -1,0 +1,280 @@
+package com.keyvault.ui;
+
+import com.keyvault.core.Entry;
+import com.keyvault.core.KeyStore;
+import com.keyvault.core.MasterLock;
+import com.keyvault.core.VaultFile;
+import java.io.File;
+import java.nio.file.Files;
+import java.time.Clock;
+import java.util.List;
+import java.util.Optional;
+import javafx.animation.KeyFrame;
+import javafx.animation.PauseTransition;
+import javafx.animation.Timeline;
+import javafx.application.Application;
+import javafx.application.Platform;
+import javafx.embed.swing.SwingFXUtils;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.Scene;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.Dialog;
+import javafx.scene.control.Label;
+import javafx.scene.control.PasswordField;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyCodeCombination;
+import javafx.scene.input.KeyCombination;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+import javafx.stage.FileChooser;
+import javafx.stage.Stage;
+import javafx.stage.Window;
+import javafx.util.Duration;
+
+public final class App extends Application implements MainView.Host {
+
+    private static final int IDLE_LOCK_SECONDS = 300;
+    private static final int CLIPBOARD_CLEAR_SECONDS = 20;
+
+    private final KeyStore store = new KeyStore(Clock.systemUTC());
+    private final MasterLock lock = new MasterLock();
+    private final StackPane root = new StackPane();
+    private final StackPane content = new StackPane();
+    private final Label toast = new Label();
+    private Stage stage;
+    private MainView main;
+    private boolean dark;
+    private boolean locked = true;
+    private long lastActive = System.currentTimeMillis();
+    private PauseTransition toastTimer;
+
+    @Override
+    public void start(Stage primary) {
+        stage = primary;
+        dark = Boolean.parseBoolean(System.getenv().getOrDefault("KEYVAULT_DARK", "false"));
+        root.getStyleClass().add("root");
+        applyTheme();
+        toast.getStyleClass().add("toast");
+        toast.setVisible(false);
+        toast.setMouseTransparent(true);
+        StackPane.setAlignment(toast, Pos.BOTTOM_CENTER);
+        StackPane.setMargin(toast, new Insets(0, 0, 28, 0));
+        root.getChildren().addAll(content, toast);
+
+        Scene scene = new Scene(root, 1180, 740);
+        scene.getStylesheets().add(App.class.getResource("/keyvault.css").toExternalForm());
+        scene.addEventFilter(MouseEvent.ANY, e -> lastActive = System.currentTimeMillis());
+        scene.addEventFilter(javafx.scene.input.KeyEvent.ANY, e -> lastActive = System.currentTimeMillis());
+        scene.getAccelerators().put(new KeyCodeCombination(KeyCode.N, KeyCombination.SHORTCUT_DOWN), () -> { if (!locked) newItem(); });
+        scene.getAccelerators().put(new KeyCodeCombination(KeyCode.F, KeyCombination.SHORTCUT_DOWN), () -> { if (!locked) main.focusSearch(); });
+        scene.getAccelerators().put(new KeyCodeCombination(KeyCode.L, KeyCombination.SHORTCUT_DOWN), () -> { if (!locked) lockNow(); });
+        stage.setTitle("KeyVault");
+        stage.setMinWidth(900);
+        stage.setMinHeight(560);
+        stage.setScene(scene);
+
+        store.addListener(() -> Platform.runLater(() -> { if (main != null && !locked) main.refresh(); }));
+        Timeline tick = new Timeline(new KeyFrame(Duration.seconds(1), e -> {
+            store.purgeExpired();
+            if (!locked && System.currentTimeMillis() - lastActive > IDLE_LOCK_SECONDS * 1000L) lockNow();
+        }));
+        tick.setCycleCount(Timeline.INDEFINITE);
+        tick.play();
+        stage.setOnCloseRequest(e -> store.clear());
+
+        if (System.getenv("KEYVAULT_DEMO") != null) {
+            DemoData.seed(store);
+            lock.set("demo-password".toCharArray());
+            showMain();
+        } else {
+            showLock();
+        }
+        stage.show();
+        String shot = System.getenv("KEYVAULT_SHOT");
+        if (shot != null) scheduleShot(shot);
+    }
+
+    private void applyTheme() {
+        root.getStyleClass().remove("dark");
+        if (dark) root.getStyleClass().add("dark");
+    }
+
+    private void showLock() {
+        locked = true;
+        main = null;
+        content.getChildren().setAll(new LockView(lock, () -> showMain()));
+    }
+
+    private void showMain() {
+        locked = false;
+        lastActive = System.currentTimeMillis();
+        main = new MainView(store, this);
+        String v = System.getenv("KEYVAULT_VIEW");
+        if (v != null && !v.equals("dashboard")) main.showView(v.equals("dialog") ? "all" : v);
+        content.getChildren().setAll(main);
+    }
+
+    // ---- Host ---------------------------------------------------------------------------------------------------
+
+    @Override public boolean dark() { return dark; }
+
+    @Override
+    public void toggleTheme() {
+        dark = !dark;
+        applyTheme();
+        showMain();
+    }
+
+    @Override
+    public void lockNow() {
+        if (locked) return;
+        for (Window w : List.copyOf(Window.getWindows())) if (w != stage) ((Stage) w).close();
+        showLock();
+    }
+
+    @Override
+    public void copy(String text, String what) {
+        Clipboard cb = Clipboard.getSystemClipboard();
+        ClipboardContent c = new ClipboardContent();
+        c.putString(text);
+        cb.setContent(c);
+        toast(what + " copied — clipboard clears in " + CLIPBOARD_CLEAR_SECONDS + " s");
+        PauseTransition clear = new PauseTransition(Duration.seconds(CLIPBOARD_CLEAR_SECONDS));
+        clear.setOnFinished(e -> {
+            if (cb.hasString() && text.equals(cb.getString())) cb.clear();
+        });
+        clear.play();
+    }
+
+    @Override
+    public void toast(String msg) {
+        toast.setText(msg);
+        toast.setVisible(true);
+        if (toastTimer != null) toastTimer.stop();
+        toastTimer = new PauseTransition(Duration.seconds(3));
+        toastTimer.setOnFinished(e -> toast.setVisible(false));
+        toastTimer.play();
+    }
+
+    @Override
+    public void newItem() {
+        EntryDialog.show(stage, dark, null, store.categories().keySet(), r -> {
+            try {
+                Entry e = store.create(r.key(), r.value(), r.category(), r.note(), r.favorite(), r.ttl());
+                toast("Added " + e.key());
+                return null;
+            } catch (KeyStore.StoreException ex) {
+                return ex.getMessage();
+            }
+        });
+    }
+
+    @Override
+    public void editItem(Entry existing) {
+        EntryDialog.show(stage, dark, existing, store.categories().keySet(), r -> {
+            try {
+                store.update(existing.id(), r.key(), r.value(), r.category(), r.note(), r.favorite(), r.ttl(), r.keepExpiry());
+                toast("Saved " + r.key().trim());
+                return null;
+            } catch (KeyStore.StoreException ex) {
+                return ex.getMessage();
+            }
+        });
+    }
+
+    @Override
+    public void exportVault() {
+        if (store.all().isEmpty()) { toast("Nothing to export"); return; }
+        char[] pw = askPassword("Export vault", "Choose a password to encrypt the export file.", true);
+        if (pw == null) return;
+        FileChooser fc = new FileChooser();
+        fc.setTitle("Export vault");
+        fc.setInitialFileName("keyvault.kvlt");
+        fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("KeyVault export (*.kvlt)", "*.kvlt"));
+        File f = fc.showSaveDialog(stage);
+        if (f == null) { MasterLock.wipe(pw); return; }
+        try {
+            Files.write(f.toPath(), VaultFile.encrypt(pw, store.all()));
+            toast("Exported " + store.all().size() + " items");
+        } catch (Exception ex) {
+            toast("Export failed: " + ex.getMessage());
+        } finally {
+            MasterLock.wipe(pw);
+        }
+    }
+
+    @Override
+    public void importVault() {
+        FileChooser fc = new FileChooser();
+        fc.setTitle("Import vault");
+        fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("KeyVault export (*.kvlt)", "*.kvlt"));
+        File f = fc.showOpenDialog(stage);
+        if (f == null) return;
+        char[] pw = askPassword("Import vault", "Enter the password used for this export.", false);
+        if (pw == null) return;
+        try {
+            if (f.length() > 64L * 1024 * 1024) { toast("File is too large"); return; }
+            int[] r = store.merge(VaultFile.decrypt(pw, Files.readAllBytes(f.toPath())));
+            toast("Imported " + r[0] + " items" + (r[1] > 0 ? ", skipped " + r[1] + " duplicates/expired" : ""));
+        } catch (VaultFile.BadPasswordException ex) {
+            toast(ex.getMessage());
+        } catch (Exception ex) {
+            toast("Import failed: " + ex.getMessage());
+        } finally {
+            MasterLock.wipe(pw);
+        }
+    }
+
+    private char[] askPassword(String title, String text, boolean confirm) {
+        Dialog<ButtonType> d = new Dialog<>();
+        d.initOwner(stage);
+        d.setTitle(title);
+        d.setHeaderText(null);
+        PasswordField a = new PasswordField(), b = new PasswordField();
+        a.setPromptText("Password");
+        b.setPromptText("Confirm password");
+        Label msg = new Label(text), err = new Label();
+        msg.setWrapText(true);
+        err.getStyleClass().add("error");
+        VBox box = new VBox(10, msg, a);
+        if (confirm) box.getChildren().add(b);
+        box.getChildren().add(err);
+        box.setPrefWidth(340);
+        d.getDialogPane().setContent(box);
+        d.getDialogPane().getButtonTypes().addAll(ButtonType.CANCEL, ButtonType.OK);
+        d.getDialogPane().getStylesheets().add(App.class.getResource("/keyvault.css").toExternalForm());
+        d.getDialogPane().getStyleClass().addAll("root", "dialog");
+        if (dark) d.getDialogPane().getStyleClass().add("dark");
+        d.getDialogPane().lookupButton(ButtonType.OK).addEventFilter(javafx.event.ActionEvent.ACTION, ev -> {
+            if (a.getText().length() < 8) { err.setText("Use at least 8 characters"); ev.consume(); }
+            else if (confirm && !a.getText().equals(b.getText())) { err.setText("Passwords do not match"); ev.consume(); }
+        });
+        Optional<ButtonType> r = d.showAndWait();
+        return r.filter(t -> t == ButtonType.OK).map(t -> a.getText().toCharArray()).orElse(null);
+    }
+
+    // ---- test hook: save a PNG of the front window and exit ---------------------------------------------------------
+
+    private void scheduleShot(String path) {
+        if ("dialog".equals(System.getenv("KEYVAULT_VIEW"))) {
+            Platform.runLater(() -> store.get(store.all().get(0).id()).ifPresent(this::editItem));
+        }
+        PauseTransition p = new PauseTransition(Duration.seconds(2));
+        p.setOnFinished(e -> {
+            try {
+                List<Window> ws = Window.getWindows().stream().filter(Window::isShowing).toList();
+                Window w = ws.get(ws.size() - 1);
+                var img = w.getScene().snapshot(null);
+                javax.imageio.ImageIO.write(SwingFXUtils.fromFXImage(img, null), "png", new File(path));
+            } catch (Exception ex) {
+                ex.printStackTrace();
+            }
+            Platform.exit();
+        });
+        p.play();
+    }
+}
