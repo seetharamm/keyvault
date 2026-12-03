@@ -73,9 +73,13 @@ final class EntryDialog {
         HBox.setHgrow(shown, Priority.ALWAYS);
 
         ComboBox<String> cat = new ComboBox<>();
-        cat.setEditable(true);
-        cat.getItems().addAll(categories);
-        if (!cat.getItems().contains(KeyStore.DEFAULT_CATEGORY)) cat.getItems().add(0, KeyStore.DEFAULT_CATEGORY);
+        cat.setEditable(false);
+        java.util.TreeSet<String> names = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        names.addAll(java.util.List.of("API", "Auth", "Cache", "Certificate", "Cloud", "Config", "Database", "Email", "General",
+                "Messaging", "Password", "SSH", "Token"));
+        names.addAll(categories);
+        cat.getItems().addAll(names);
+        cat.setVisibleRowCount(10);
         cat.setValue(edit ? existing.category() : KeyStore.DEFAULT_CATEGORY);
         cat.setMaxWidth(Double.MAX_VALUE);
 
@@ -105,7 +109,7 @@ final class EntryDialog {
             boolean keep = "Keep current".equals(sel);
             Duration ttl = null;
             for (int i = 0; i < EXP.length; i++) if (EXP[i].equals(sel)) ttl = EXP_D[i];
-            String c = cat.getEditor().getText();
+            String c = cat.getValue();
             String err = onSave.apply(new Result(key.getText(), hidden.getText(), c, note.getText(), fav.isSelected(), ttl, keep));
             if (err == null) { st.close(); return; }
             error.setText(err);
