@@ -117,4 +117,27 @@ class CoreTest {
         assertTrue(m.verify("longenough1".toCharArray()));
         assertFalse(m.verify("nope-nope-1".toCharArray()));
     }
+
+    @Test
+    void workspaceIsolatesDatabases() throws Exception {
+        Workspace w = new Workspace(new MutableClock(), "dev");
+        w.active().create("k", "dev-val", "", "", false, null);
+        w.create("test").create("k", "test-val", "", "", false, null);
+        assertEquals(List.of("dev", "test"), w.names());
+        assertEquals("dev-val", w.get("dev").all().get(0).value());
+        assertEquals("test-val", w.get("test").all().get(0).value());
+        assertThrows(KeyStore.StoreException.class, () -> w.create("DEV"));
+        assertThrows(KeyStore.StoreException.class, () -> w.create(" "));
+        int[] fired = {0};
+        w.addStoreListener(() -> fired[0]++);
+        w.get("test").create("k2", "v", "", "", false, null);
+        assertEquals(1, fired[0]);
+        w.switchTo("test");
+        w.rename("test", "stage");
+        assertEquals("stage", w.activeName());
+        assertEquals(List.of("dev", "stage"), w.names());
+        w.delete("stage");
+        assertEquals("dev", w.activeName());
+        assertThrows(KeyStore.StoreException.class, () -> w.delete("dev"));
+    }
 }

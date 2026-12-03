@@ -4,6 +4,7 @@ import com.keyvault.core.Entry;
 import com.keyvault.core.KeyStore;
 import com.keyvault.core.MasterLock;
 import com.keyvault.core.VaultFile;
+import com.keyvault.core.Workspace;
 import java.io.File;
 import java.nio.file.Files;
 import java.time.Clock;
@@ -40,7 +41,7 @@ public final class App extends Application implements MainView.Host {
     private static final int IDLE_LOCK_SECONDS = 300;
     private static final int CLIPBOARD_CLEAR_SECONDS = 20;
 
-    private final KeyStore store = new KeyStore(Clock.systemUTC());
+    private final Workspace ws = new Workspace(Clock.systemUTC(), "dev");
     private final MasterLock lock = new MasterLock();
     private final StackPane root = new StackPane();
     private final StackPane content = new StackPane();
@@ -77,17 +78,19 @@ public final class App extends Application implements MainView.Host {
         stage.setMinHeight(560);
         stage.setScene(scene);
 
-        store.addListener(() -> Platform.runLater(() -> { if (main != null && !locked) main.refresh(); }));
+        ws.addStoreListener(() -> Platform.runLater(() -> { if (main != null && !locked) main.refresh(); }));
+        ws.addListener(() -> Platform.runLater(() -> { if (!locked) showMain(); }));
         Timeline tick = new Timeline(new KeyFrame(Duration.seconds(1), e -> {
-            store.purgeExpired();
+            ws.purgeExpired();
             if (!locked && System.currentTimeMillis() - lastActive > IDLE_LOCK_SECONDS * 1000L) lockNow();
         }));
         tick.setCycleCount(Timeline.INDEFINITE);
         tick.play();
-        stage.setOnCloseRequest(e -> store.clear());
+        stage.setOnCloseRequest(e -> ws.clearAll());
 
         if (System.getenv("KEYVAULT_DEMO") != null) {
-            DemoData.seed(store);
+            DemoData.seed(ws);
+            if (System.getenv("KEYVAULT_DB") != null) ws.switchTo(System.getenv("KEYVAULT_DB"));
             lock.set("demo-password".toCharArray());
             showMain();
         } else {
@@ -97,6 +100,8 @@ public final class App extends Application implements MainView.Host {
         String shot = System.getenv("KEYVAULT_SHOT");
         if (shot != null) scheduleShot(shot);
     }
+
+    private KeyStore store() { return ws.active(); }
 
     private void applyTheme() {
         root.getStyleClass().remove("dark");
@@ -112,7 +117,7 @@ public final class App extends Application implements MainView.Host {
     private void showMain() {
         locked = false;
         lastActive = System.currentTimeMillis();
-        main = new MainView(store, this);
+        main = new MainView(ws.active(), this);
         String v = System.getenv("KEYVAULT_VIEW");
         if (v != null && !v.equals("dashboard")) main.showView(v.equals("dialog") ? "all" : v);
         content.getChildren().setAll(main);
@@ -162,9 +167,9 @@ public final class App extends Application implements MainView.Host {
 
     @Override
     public void newItem() {
-        EntryDialog.show(stage, dark, null, store.categories().keySet(), r -> {
+        EntryDialog.show(stage, dark, null, store().categories().keySet(), r -> {
             try {
-                Entry e = store.create(r.key(), r.value(), r.category(), r.note(), r.favorite(), r.ttl());
+                Entry e = store().create(r.key(), r.value(), r.category(), r.note(), r.favorite(), r.ttl());
                 toast("Added " + e.key());
                 return null;
             } catch (KeyStore.StoreException ex) {
@@ -175,9 +180,9 @@ public final class App extends Application implements MainView.Host {
 
     @Override
     public void editItem(Entry existing) {
-        EntryDialog.show(stage, dark, existing, store.categories().keySet(), r -> {
+        EntryDialog.show(stage, dark, existing, store().categories().keySet(), r -> {
             try {
-                store.update(existing.id(), r.key(), r.value(), r.category(), r.note(), r.favorite(), r.ttl(), r.keepExpiry());
+                store().update(existing.id(), r.key(), r.value(), r.category(), r.note(), r.favorite(), r.ttl(), r.keepExpiry());
                 toast("Saved " + r.key().trim());
                 return null;
             } catch (KeyStore.StoreException ex) {
@@ -186,20 +191,88 @@ public final class App extends Application implements MainView.Host {
         });
     }
 
+    @Override public List<String> databases() { return ws.names(); }
+
+    @Override public String activeDb() { return ws.activeName(); }
+
+    @Override public void switchDb(String name) { ws.switchTo(name); }
+
+    @Override
+    public void newDb() {
+        askName("New database", "Name (e.g. test, stage, prod)", "", n -> ws.create(n));
+    }
+
+    @Override
+    public void renameDb() {
+        String old = ws.activeName();
+        askName("Rename database", "New name", old, n -> ws.rename(old, n));
+    }
+
+    @Override
+    public void deleteDb() {
+        String name = ws.activeName();
+        int n = store().all().size();
+        javafx.scene.control.Alert a = new javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.CONFIRMATION,
+                "Delete database \"" + name + "\" and its " + n + " item(s)? This cannot be undone.", ButtonType.CANCEL, ButtonType.OK);
+        a.setHeaderText(null);
+        a.initOwner(stage);
+        a.getDialogPane().getStylesheets().add(App.class.getResource("/keyvault.css").toExternalForm());
+        a.getDialogPane().getStyleClass().addAll("root", "dialog");
+        if (dark) a.getDialogPane().getStyleClass().add("dark");
+        a.showAndWait().filter(b -> b == ButtonType.OK).ifPresent(b -> {
+            try {
+                ws.delete(name);
+                toast("Deleted database " + name);
+            } catch (KeyStore.StoreException ex) {
+                toast(ex.getMessage());
+            }
+        });
+    }
+
+    private interface NameAction { void run(String name) throws KeyStore.StoreException; }
+
+    private void askName(String title, String prompt, String initial, NameAction action) {
+        Dialog<ButtonType> d = new Dialog<>();
+        d.initOwner(stage);
+        d.setTitle(title);
+        d.setHeaderText(null);
+        javafx.scene.control.TextField f = new javafx.scene.control.TextField(initial);
+        f.setPromptText(prompt);
+        Label err = new Label();
+        err.getStyleClass().add("error");
+        VBox box = new VBox(10, new Label(prompt), f, err);
+        box.setPrefWidth(320);
+        d.getDialogPane().setContent(box);
+        d.getDialogPane().getButtonTypes().addAll(ButtonType.CANCEL, ButtonType.OK);
+        d.getDialogPane().getStylesheets().add(App.class.getResource("/keyvault.css").toExternalForm());
+        d.getDialogPane().getStyleClass().addAll("root", "dialog");
+        if (dark) d.getDialogPane().getStyleClass().add("dark");
+        d.getDialogPane().lookupButton(ButtonType.OK).addEventFilter(javafx.event.ActionEvent.ACTION, ev -> {
+            try {
+                action.run(f.getText());
+            } catch (KeyStore.StoreException ex) {
+                err.setText(ex.getMessage());
+                ev.consume();
+            }
+        });
+        Platform.runLater(f::requestFocus);
+        d.showAndWait();
+    }
+
     @Override
     public void exportVault() {
-        if (store.all().isEmpty()) { toast("Nothing to export"); return; }
+        if (store().all().isEmpty()) { toast("Nothing to export"); return; }
         char[] pw = askPassword("Export vault", "Choose a password to encrypt the export file.", true);
         if (pw == null) return;
         FileChooser fc = new FileChooser();
         fc.setTitle("Export vault");
-        fc.setInitialFileName("keyvault.kvlt");
+        fc.setInitialFileName("keyvault-" + ws.activeName() + ".kvlt");
         fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("KeyVault export (*.kvlt)", "*.kvlt"));
         File f = fc.showSaveDialog(stage);
         if (f == null) { MasterLock.wipe(pw); return; }
         try {
-            Files.write(f.toPath(), VaultFile.encrypt(pw, store.all()));
-            toast("Exported " + store.all().size() + " items");
+            Files.write(f.toPath(), VaultFile.encrypt(pw, store().all()));
+            toast("Exported " + store().all().size() + " items");
         } catch (Exception ex) {
             toast("Export failed: " + ex.getMessage());
         } finally {
@@ -218,7 +291,7 @@ public final class App extends Application implements MainView.Host {
         if (pw == null) return;
         try {
             if (f.length() > 64L * 1024 * 1024) { toast("File is too large"); return; }
-            int[] r = store.merge(VaultFile.decrypt(pw, Files.readAllBytes(f.toPath())));
+            int[] r = store().merge(VaultFile.decrypt(pw, Files.readAllBytes(f.toPath())));
             toast("Imported " + r[0] + " items" + (r[1] > 0 ? ", skipped " + r[1] + " duplicates/expired" : ""));
         } catch (VaultFile.BadPasswordException ex) {
             toast(ex.getMessage());
@@ -261,7 +334,7 @@ public final class App extends Application implements MainView.Host {
 
     private void scheduleShot(String path) {
         if ("dialog".equals(System.getenv("KEYVAULT_VIEW"))) {
-            Platform.runLater(() -> store.get(store.all().get(0).id()).ifPresent(this::editItem));
+            Platform.runLater(() -> store().get(store().all().get(0).id()).ifPresent(this::editItem));
         }
         PauseTransition p = new PauseTransition(Duration.seconds(2));
         p.setOnFinished(e -> {

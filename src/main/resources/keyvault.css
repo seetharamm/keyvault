@@ -125,3 +125,4 @@
 .context-menu { -fx-background-color: -surface; -fx-border-color: -border; }
 .menu-item .label { -fx-text-fill: -text; }
 .menu-item:focused { -fx-background-color: -accent-soft; }
+.db-picker { -fx-min-width: 120; }

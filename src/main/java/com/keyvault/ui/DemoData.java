@@ -1,12 +1,24 @@
 package com.keyvault.ui;
 
 import com.keyvault.core.KeyStore;
+import com.keyvault.core.Workspace;
 import java.time.Duration;
 
 /** Sample data for KEYVAULT_DEMO=1. */
 final class DemoData {
 
     private DemoData() {}
+
+    static void seed(Workspace ws) {
+        seed(ws.active());
+        try {
+            KeyStore t = ws.create("test");
+            t.create("test.db.password", "test-pass-1", "Database", "", false, null);
+            ws.create("stage").create("stage.api.key", "stg_9f8e7d6c5b4a", "API", "", true, null);
+        } catch (KeyStore.StoreException e) {
+            throw new IllegalStateException(e);
+        }
+    }
 
     static void seed(KeyStore s) {
         try {

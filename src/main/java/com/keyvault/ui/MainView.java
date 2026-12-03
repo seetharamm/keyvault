@@ -17,6 +17,8 @@ import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.Tooltip;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
@@ -50,6 +52,12 @@ final class MainView extends BorderPane {
         void exportVault();
         void importVault();
         boolean dark();
+        List<String> databases();
+        String activeDb();
+        void switchDb(String name);
+        void newDb();
+        void renameDb();
+        void deleteDb();
     }
 
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm").withZone(ZoneId.systemDefault());
@@ -94,7 +102,8 @@ final class MainView extends BorderPane {
         brand.getStyleClass().add("brand");
         search.setPromptText("Search keys, categories, notes   (Ctrl+F)");
         search.getStyleClass().add("search");
-        search.setPrefWidth(380);
+        search.setPrefWidth(260);
+        search.setMinWidth(120);
         Button add = new Button("＋  New item");
         add.getStyleClass().add("accent");
         add.setOnAction(a -> host.newItem());
@@ -110,10 +119,33 @@ final class MainView extends BorderPane {
         Button lock = new Button("🔒  Lock");
         lock.getStyleClass().add("subtle");
         lock.setOnAction(a -> host.lockNow());
+        ComboBox<String> db = new ComboBox<>(FXCollections.observableArrayList(host.databases()));
+        db.setValue(host.activeDb());
+        db.getStyleClass().add("db-picker");
+        db.setOnAction(a -> { if (db.getValue() != null) host.switchDb(db.getValue()); });
+        Button dbNew = new Button("＋");
+        dbNew.getStyleClass().add("subtle");
+        dbNew.setTooltip(new Tooltip("New database"));
+        dbNew.setOnAction(a -> host.newDb());
+        Button dbRen = new Button("✎");
+        dbRen.getStyleClass().add("subtle");
+        dbRen.setTooltip(new Tooltip("Rename database"));
+        dbRen.setOnAction(a -> host.renameDb());
+        Button dbDel = new Button("🗑");
+        dbDel.getStyleClass().add("subtle");
+        dbDel.setTooltip(new Tooltip("Delete database"));
+        dbDel.setOnAction(a -> host.deleteDb());
+        HBox dbBox = new HBox(2, db, dbNew, dbRen, dbDel);
+        dbBox.setAlignment(Pos.CENTER_LEFT);
         Region sp1 = new Region(), sp2 = new Region();
         HBox.setHgrow(sp1, Priority.ALWAYS);
         HBox.setHgrow(sp2, Priority.ALWAYS);
-        HBox bar = new HBox(14, brand, sp1, search, sp2, add, exp, imp, theme, lock);
+        HBox bar = new HBox(8, brand, dbBox, sp1, search, sp2, add, exp, imp, theme, lock);
+        for (Node n : List.of(brand, dbBox, add, exp, imp, theme, lock)) {
+            if (n instanceof Region r) r.setMinWidth(Region.USE_PREF_SIZE);
+            else if (n instanceof Label l) l.setMinWidth(Region.USE_PREF_SIZE);
+        }
+        for (Button b : List.of(add, exp, imp, theme, lock, dbNew, dbRen, dbDel)) b.setMinWidth(Region.USE_PREF_SIZE);
         bar.setAlignment(Pos.CENTER_LEFT);
         bar.getStyleClass().add("toolbar");
         return bar;
@@ -179,7 +211,7 @@ final class MainView extends BorderPane {
 
     private Node buildDashboard() {
         KeyStore.Stats s = store.stats();
-        Label title = new Label("Dashboard");
+        Label title = new Label("Dashboard  ·  " + host.activeDb());
         title.getStyleClass().add("page-title");
         FlowPane cards = new FlowPane(14, 14, stat("Total items", Integer.toString(s.total()), "in memory"),
                 stat("Favorites", Integer.toString(s.favorites()), "starred"),
@@ -340,7 +372,7 @@ final class MainView extends BorderPane {
             case "soon" -> "Expiring soon";
             default -> view.startsWith("cat:") ? view.substring(4) : "All items";
         };
-        Label title = new Label(search.getText().isBlank() ? t : "Search results");
+        Label title = new Label((search.getText().isBlank() ? t : "Search results") + "  ·  " + host.activeDb());
         title.getStyleClass().add("page-title");
         Label count = muted(rows.size() + (rows.size() == 1 ? " item" : " items"));
         HBox head = new HBox(12, title, count);

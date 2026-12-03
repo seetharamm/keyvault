@@ -14,6 +14,7 @@ mvn test            # unit tests
 ## Features
 
 - Master password to lock the session (in memory only; PBKDF2 hash, lockout delay after 3 bad attempts, auto-lock after 5 min idle)
+- Multiple databases (dev, test, stage, …): pick one in the toolbar, ＋ create, ✎ rename, 🗑 delete. Each has its own items and categories; export/import applies to the selected one. Starts with `dev`.
 - Dashboard: totals, favorites, expiring soon, memory use, items by category
 - Create / edit / delete / favorite items with category, note and optional expiry (5 min – 30 days; expired items are purged automatically)
 - Masked values with Reveal and Copy; the clipboard is cleared 20 s after copying
@@ -26,4 +27,4 @@ All data is lost when the app closes — export first if you want to keep it.
 
 ## Test hooks
 
-`KEYVAULT_DEMO=1` seeds sample data and skips the lock screen. `KEYVAULT_SHOT=/path.png` saves a snapshot and exits; combine with `KEYVAULT_VIEW=all|fav|soon|dialog`, `KEYVAULT_SELECT=1` and `KEYVAULT_DARK=true`.
+`KEYVAULT_DEMO=1` seeds sample data and skips the lock screen. `KEYVAULT_SHOT=/path.png` saves a snapshot and exits; combine with `KEYVAULT_VIEW=all|fav|soon|dialog`, `KEYVAULT_SELECT=1` and `KEYVAULT_DARK=true`, `KEYVAULT_DB=stage` (demo mode seeds dev, test and stage).
