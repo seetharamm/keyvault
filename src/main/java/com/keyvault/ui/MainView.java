@@ -2,7 +2,6 @@ package com.keyvault.ui;
 
 import com.keyvault.core.Entry;
 import com.keyvault.core.KeyStore;
-import com.keyvault.core.PasswordGenerator;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -417,12 +416,7 @@ final class MainView extends BorderPane {
         copy.setOnAction(a -> host.copy(e.value(), "Value"));
         HBox vb = new HBox(8, reveal, copy);
 
-        int s = PasswordGenerator.strength(e.value());
-        ProgressBar bar = new ProgressBar(s / 4.0);
-        bar.setMaxWidth(Double.MAX_VALUE);
-        if (s > 0) bar.getStyleClass().add("s" + s);
-
-        detail.getChildren().addAll(k, field("Value"), value, vb, field("Strength"), bar, muted(PasswordGenerator.label(s)),
+        detail.getChildren().addAll(k, field("Value"), value, vb,
                 field("Category"), new Label(e.category()));
         if (!e.note().isBlank()) detail.getChildren().addAll(field("Note"), muted(e.note()));
         detail.getChildren().addAll(field("Created"), new Label(FMT.format(e.createdAt())), field("Updated"),

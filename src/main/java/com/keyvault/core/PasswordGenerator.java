@@ -2,7 +2,7 @@ package com.keyvault.core;
 
 import java.security.SecureRandom;
 
-/** Random value generator and a simple entropy-based strength estimate. */
+/** Random value generator. */
 public final class PasswordGenerator {
 
     public static final String UPPER = "ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -32,31 +32,5 @@ public final class PasswordGenerator {
             char t = out[j]; out[j] = out[k]; out[k] = t;
         }
         return new String(out);
-    }
-
-    public static double estimateBits(String s) {
-        if (s == null || s.isEmpty()) return 0;
-        boolean lo = false, up = false, di = false, sy = false;
-        for (char c : s.toCharArray()) {
-            if (Character.isLowerCase(c)) lo = true;
-            else if (Character.isUpperCase(c)) up = true;
-            else if (Character.isDigit(c)) di = true;
-            else sy = true;
-        }
-        int pool = (lo ? 26 : 0) + (up ? 26 : 0) + (di ? 10 : 0) + (sy ? 32 : 0);
-        long distinct = s.chars().distinct().count();
-        double effectiveLen = Math.min(s.length(), distinct * 2.0);
-        return effectiveLen * Math.log(Math.max(pool, 2)) / Math.log(2);
-    }
-
-    /** 0 = empty, 1 = weak, 2 = fair, 3 = good, 4 = strong. */
-    public static int strength(String s) {
-        if (s == null || s.isEmpty()) return 0;
-        double b = estimateBits(s);
-        return b < 40 ? 1 : b < 60 ? 2 : b < 80 ? 3 : 4;
-    }
-
-    public static String label(int strength) {
-        return switch (strength) { case 1 -> "Weak"; case 2 -> "Fair"; case 3 -> "Good"; case 4 -> "Strong"; default -> ""; };
     }
 }

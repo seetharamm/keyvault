@@ -19,7 +19,7 @@ mvn test            # unit tests
 - Dashboard: totals, favorites, expiring soon, memory use, items by category
 - Create / edit / delete / favorite items with category, note and optional expiry (5 min – 30 days; expired items are purged automatically)
 - Masked values with Reveal and Copy; the clipboard is cleared 20 s after copying
-- Password generator and strength meter; last 10 values of each item are kept as history
+- Password generator; last 10 values of each item are kept as history
 - Search over key, category and note (values are never searched)
 - Encrypted export/import (`.kvlt`: AES-256-GCM, PBKDF2-SHA256 210k iterations); import skips duplicate keys
 - Light and dark themes; shortcuts: Ctrl/⌘+N new, Ctrl/⌘+F search, Ctrl/⌘+L lock

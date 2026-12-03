@@ -12,7 +12,6 @@ import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
-import javafx.scene.control.ProgressBar;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
@@ -73,20 +72,6 @@ final class EntryDialog {
         HBox.setHgrow(hidden, Priority.ALWAYS);
         HBox.setHgrow(shown, Priority.ALWAYS);
 
-        ProgressBar bar = new ProgressBar(0);
-        bar.setMaxWidth(Double.MAX_VALUE);
-        Label strength = new Label();
-        strength.getStyleClass().add("muted");
-        hidden.textProperty().addListener((o, a, v) -> {
-            int s = PasswordGenerator.strength(v);
-            bar.setProgress(s / 4.0);
-            bar.getStyleClass().removeAll("s1", "s2", "s3", "s4");
-            if (s > 0) bar.getStyleClass().add("s" + s);
-            strength.setText(s == 0 ? "" : "Strength: " + PasswordGenerator.label(s));
-        });
-        hidden.setText(hidden.getText() + " ");
-        hidden.setText(hidden.getText().substring(0, hidden.getText().length() - 1));
-
         ComboBox<String> cat = new ComboBox<>();
         cat.setEditable(true);
         cat.getItems().addAll(categories);
@@ -130,7 +115,7 @@ final class EntryDialog {
         HBox buttons = new HBox(8, cancel, save);
         buttons.setAlignment(Pos.CENTER_RIGHT);
 
-        VBox form = new VBox(12, title, error, labeled("Key", key), labeled("Value", new VBox(6, valueRow, bar, strength)),
+        VBox form = new VBox(12, title, error, labeled("Key", key), labeled("Value", valueRow),
                 pair, labeled("Note", note), fav, buttons);
         form.setPadding(new Insets(22));
         form.getStyleClass().add("dialog");

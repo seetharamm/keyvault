@@ -99,10 +99,6 @@
 
 .progress-bar > .track { -fx-background-color: -border; -fx-background-radius: 3; -fx-background-insets: 0; -fx-pref-height: 6; -fx-min-height: 6; -fx-max-height: 6; }
 .progress-bar > .bar { -fx-background-color: -accent; -fx-background-radius: 3; -fx-background-insets: 0; -fx-padding: 3; }
-.progress-bar.s1 > .bar { -fx-background-color: -danger; }
-.progress-bar.s2 > .bar { -fx-background-color: -warn; }
-.progress-bar.s3 > .bar { -fx-background-color: #6bb700; }
-.progress-bar.s4 > .bar { -fx-background-color: -ok; }
 
 .lock-bg { -fx-background-color: linear-gradient(to bottom right, #0b4f94, #1a86d9); }
 .dark .lock-bg { -fx-background-color: linear-gradient(to bottom right, #0b1b2b, #123a5c); }

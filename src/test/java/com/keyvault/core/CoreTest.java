@@ -104,8 +104,6 @@ class CoreTest {
             assertTrue(p.chars().anyMatch(ch -> PasswordGenerator.SYMBOLS.indexOf(ch) >= 0));
         }
         assertThrows(IllegalArgumentException.class, () -> PasswordGenerator.generate(8, false, false, false, false));
-        assertEquals(1, PasswordGenerator.strength("abc"));
-        assertEquals(4, PasswordGenerator.strength(PasswordGenerator.generate(24, true, true, true, true)));
     }
 
     @Test
