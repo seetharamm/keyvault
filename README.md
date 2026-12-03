@@ -18,7 +18,7 @@ mvn test            # unit tests
 - Multiple databases (dev, test, stage, …): pick one in the toolbar, ＋ create, ✎ rename, 🗑 delete. Each has its own items and categories; export/import applies to the selected one. Starts with `dev`.
 - Dashboard: totals, favorites, expiring soon, memory use, items by category
 - Create / edit / delete / favorite items with category, note and optional expiry (5 min – 30 days; expired items are purged automatically)
-- Masked values with Reveal and Copy; the clipboard is cleared 20 s after copying
+- Masked values with Reveal and Copy (Copy button on every table row, or select a row and press Ctrl/⌘+C); the clipboard is cleared 20 s after copying
 - Password generator; last 10 values of each item are kept as history
 - Search over key, category and note (values are never searched)
 - Encrypted export/import (`.kvlt`: AES-256-GCM, PBKDF2-SHA256 210k iterations); import skips duplicate keys

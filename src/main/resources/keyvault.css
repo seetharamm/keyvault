@@ -122,3 +122,5 @@
 .menu-item .label { -fx-text-fill: -text; }
 .menu-item:focused { -fx-background-color: -accent-soft; }
 .db-picker { -fx-min-width: 120; }
+.row-copy { -fx-padding: 3 6 3 6; -fx-min-width: 56; -fx-text-fill: -accent; }
+.table-cell:filled > .button.row-copy { -fx-min-width: 60; }

@@ -321,13 +321,38 @@ final class MainView extends BorderPane {
                 });
             }
         });
-        TableColumn<Entry, String> key = col("Key", e -> e.key(), 200);
-        TableColumn<Entry, String> val = col("Value", e -> "••••••••••", 120);
-        TableColumn<Entry, String> cat = col("Category", Entry::category, 120);
-        TableColumn<Entry, String> upd = col("Updated", e -> SHORT.format(e.updatedAt()), 110);
-        TableColumn<Entry, String> exp = col("Expires", e -> e.expiresAt() == null ? "Never" : SHORT.format(e.expiresAt()), 110);
+        TableColumn<Entry, String> key = col("Key", e -> e.key(), 170);
+        TableColumn<Entry, String> val = col("Value", e -> "••••••••••", 90);
+        TableColumn<Entry, String> cat = col("Category", Entry::category, 90);
+        TableColumn<Entry, String> upd = col("Updated", e -> SHORT.format(e.updatedAt()), 120);
+        TableColumn<Entry, String> exp = col("Expires", e -> e.expiresAt() == null ? "Never" : SHORT.format(e.expiresAt()), 120);
+        TableColumn<Entry, String> copy = new TableColumn<>("");
+        copy.setMinWidth(78);
+        copy.setMaxWidth(78);
+        copy.setSortable(false);
+        copy.setCellValueFactory(c -> new SimpleStringProperty(""));
+        copy.setCellFactory(c -> new javafx.scene.control.TableCell<>() {
+            private final Button b = new Button("Copy");
+            {
+                b.getStyleClass().addAll("subtle", "row-copy");
+                b.setOnAction(a -> {
+                    Entry en = getTableRow() == null ? null : getTableRow().getItem();
+                    if (en != null) host.copy(en.value(), "Value of " + en.key());
+                });
+            }
+            @Override protected void updateItem(String s, boolean empty) {
+                super.updateItem(s, empty);
+                setGraphic(empty || getTableRow() == null || getTableRow().getItem() == null ? null : b);
+            }
+        });
         table.getColumns().add(star);
-        table.getColumns().addAll(List.of(key, val, cat, upd, exp));
+        table.getColumns().addAll(List.of(key, val, copy, cat, upd, exp));
+        table.setOnKeyPressed(ev -> {
+            if (ev.getCode() == javafx.scene.input.KeyCode.C && ev.isShortcutDown()) {
+                sel(e -> host.copy(e.value(), "Value of " + e.key()));
+                ev.consume();
+            }
+        });
         table.getSelectionModel().selectedItemProperty().addListener((o, a, e) -> {
             if (a == null || e == null || !a.id().equals(e.id())) revealed = false;
             showDetail(e);
@@ -346,8 +371,8 @@ final class MainView extends BorderPane {
         });
         detail.getStyleClass().add("detail");
         detail.setPadding(new Insets(18));
-        detail.setPrefWidth(320);
-        detail.setMinWidth(320);
+        detail.setPrefWidth(290);
+        detail.setMinWidth(290);
     }
 
     private TableColumn<Entry, String> col(String name, java.util.function.Function<Entry, String> f, double w) {
