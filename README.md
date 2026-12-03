@@ -33,3 +33,7 @@ Export/import (`.kvlt`) is separate: use it to share or back up a single databas
 ## Multi-select
 
 Ctrl/⌘-click or Shift-click rows (Ctrl/⌘+A for all). The side panel then offers Copy as `key=value`, Copy values, Copy keys, Favorite, Export selected and Delete. Ctrl/⌘+C copies `key=value` lines.
+
+## Samples
+
+The **Samples** toolbar button adds ~23 example key/values to the active database (existing keys are skipped), handy for trying the app on a real vault. Delete them with multi-select.

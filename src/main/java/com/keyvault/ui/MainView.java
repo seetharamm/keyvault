@@ -49,6 +49,7 @@ final class MainView extends BorderPane {
         void lockNow();
         void toggleTheme();
         void exportVault();
+        void loadSamples();
         void exportEntries(List<Entry> entries);
         void importVault();
         boolean dark();
@@ -117,6 +118,10 @@ final class MainView extends BorderPane {
         Button imp = new Button("Import");
         imp.getStyleClass().add("subtle");
         imp.setOnAction(a -> host.importVault());
+        Button samples = new Button("Samples");
+        samples.getStyleClass().add("subtle");
+        samples.setTooltip(new Tooltip("Add sample key/values to this database"));
+        samples.setOnAction(a -> host.loadSamples());
         Button lock = new Button("🔒  Lock");
         lock.getStyleClass().add("subtle");
         lock.setOnAction(a -> host.lockNow());
@@ -141,12 +146,12 @@ final class MainView extends BorderPane {
         Region sp1 = new Region(), sp2 = new Region();
         HBox.setHgrow(sp1, Priority.ALWAYS);
         HBox.setHgrow(sp2, Priority.ALWAYS);
-        HBox bar = new HBox(8, brand, dbBox, sp1, search, sp2, add, exp, imp, theme, lock);
-        for (Node n : List.of(brand, dbBox, add, exp, imp, theme, lock)) {
+        HBox bar = new HBox(8, brand, dbBox, sp1, search, sp2, add, samples, exp, imp, theme, lock);
+        for (Node n : List.of(brand, dbBox, add, samples, exp, imp, theme, lock)) {
             if (n instanceof Region r) r.setMinWidth(Region.USE_PREF_SIZE);
             else if (n instanceof Label l) l.setMinWidth(Region.USE_PREF_SIZE);
         }
-        for (Button b : List.of(add, exp, imp, theme, lock, dbNew, dbRen, dbDel)) b.setMinWidth(Region.USE_PREF_SIZE);
+        for (Button b : List.of(add, samples, exp, imp, theme, lock, dbNew, dbRen, dbDel)) b.setMinWidth(Region.USE_PREF_SIZE);
         bar.setAlignment(Pos.CENTER_LEFT);
         bar.getStyleClass().add("toolbar");
         return bar;
@@ -322,11 +327,17 @@ final class MainView extends BorderPane {
                 });
             }
         });
-        TableColumn<Entry, String> key = col("Key", e -> e.key(), 170);
+        TableColumn<Entry, String> key = col("Key", e -> e.key(), 160);
         TableColumn<Entry, String> val = col("Value", e -> "••••••••••", 90);
-        TableColumn<Entry, String> cat = col("Category", Entry::category, 90);
+        TableColumn<Entry, String> cat = col("Category", Entry::category, 105);
         TableColumn<Entry, String> upd = col("Updated", e -> SHORT.format(e.updatedAt()), 120);
         TableColumn<Entry, String> exp = col("Expires", e -> e.expiresAt() == null ? "Never" : SHORT.format(e.expiresAt()), 120);
+        key.setCellFactory(c -> styled(e -> "cell-key"));
+        val.setCellFactory(c -> styled(e -> "cell-val"));
+        cat.setCellFactory(c -> styled(e -> "cat-" + Math.floorMod(e.category().toLowerCase().hashCode(), 6)));
+        upd.setCellFactory(c -> styled(e -> "cell-muted"));
+        exp.setCellFactory(c -> styled(e -> e.expiresAt() == null ? "exp-never"
+                : e.expiresAt().isBefore(store.now().plus(KeyStore.SOON)) ? "exp-soon" : "exp-later"));
         TableColumn<Entry, String> copy = new TableColumn<>("");
         copy.setMinWidth(78);
         copy.setMaxWidth(78);
@@ -396,6 +407,21 @@ final class MainView extends BorderPane {
         c.setPrefWidth(w);
         c.setCellValueFactory(x -> new SimpleStringProperty(f.apply(x.getValue())));
         return c;
+    }
+
+    private static final String[] STYLES = {"cell-key", "cell-val", "cell-muted", "exp-never", "exp-soon", "exp-later",
+            "cat-0", "cat-1", "cat-2", "cat-3", "cat-4", "cat-5"};
+
+    private javafx.scene.control.TableCell<Entry, String> styled(java.util.function.Function<Entry, String> cls) {
+        return new javafx.scene.control.TableCell<>() {
+            @Override protected void updateItem(String t, boolean empty) {
+                super.updateItem(t, empty);
+                getStyleClass().removeAll(STYLES);
+                Entry e = empty || getTableRow() == null ? null : getTableRow().getItem();
+                setText(e == null ? null : t);
+                if (e != null) getStyleClass().add(cls.apply(e));
+            }
+        };
     }
 
     private UUID lastSingle;

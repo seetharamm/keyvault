@@ -343,6 +343,12 @@ public final class App extends Application implements MainView.Host {
     }
 
     @Override
+    public void loadSamples() {
+        int n = DemoData.seed(store());
+        toast(n == 0 ? "Sample items already exist in this database" : "Added " + n + " sample items");
+    }
+
+    @Override
     public void exportVault() { exportEntries(store().all()); }
 
     @Override

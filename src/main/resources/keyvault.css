@@ -12,6 +12,7 @@
     -danger: #c42b1c;
     -ok: #107c10;
     -warn: #c7791a;
+    -c0: #0067c0; -c1: #8a3ffc; -c2: #107c10; -c3: #c7791a; -c4: #d1345b; -c5: #00838f;
     -fx-font-family: "Segoe UI Variable", "Segoe UI", "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
     -fx-font-size: 13px;
     -fx-background-color: -bg;
@@ -30,6 +31,7 @@
     -danger: #ff99a4;
     -ok: #6ccb5f;
     -warn: #fce100;
+    -c0: #4cc2ff; -c1: #c8a2ff; -c2: #6ccb5f; -c3: #ffb454; -c4: #ff8fa8; -c5: #5fe0e8;
 }
 .label { -fx-text-fill: -text; }
 .muted { -fx-text-fill: -muted; }
@@ -124,3 +126,18 @@
 .db-picker { -fx-min-width: 120; }
 .row-copy { -fx-padding: 3 6 3 6; -fx-min-width: 56; -fx-text-fill: -accent; }
 .table-cell:filled > .button.row-copy { -fx-min-width: 60; }
+
+.table-cell.cell-key { -fx-text-fill: -accent; -fx-font-weight: bold; }
+.table-cell.cell-val { -fx-text-fill: -muted; }
+.table-cell.cell-muted { -fx-text-fill: -muted; }
+.table-cell.exp-never { -fx-text-fill: -ok; }
+.table-cell.exp-soon { -fx-text-fill: -danger; -fx-font-weight: bold; }
+.table-cell.exp-later { -fx-text-fill: -warn; }
+.table-cell.cat-0 { -fx-text-fill: -c0; -fx-font-weight: bold; }
+.table-cell.cat-1 { -fx-text-fill: -c1; -fx-font-weight: bold; }
+.table-cell.cat-2 { -fx-text-fill: -c2; -fx-font-weight: bold; }
+.table-cell.cat-3 { -fx-text-fill: -c3; -fx-font-weight: bold; }
+.table-cell.cat-4 { -fx-text-fill: -c4; -fx-font-weight: bold; }
+.table-cell.cat-5 { -fx-text-fill: -c5; -fx-font-weight: bold; }
+.detail-title { -fx-text-fill: -accent; }
+.nav-item:selected { -fx-text-fill: -accent; }
