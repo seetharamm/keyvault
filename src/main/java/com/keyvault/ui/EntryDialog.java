@@ -39,6 +39,7 @@ final class EntryDialog {
         Stage st = new Stage();
         st.initOwner(owner);
         st.initModality(Modality.APPLICATION_MODAL);
+        st.getIcons().addAll(owner.getIcons());
         st.setTitle(edit ? "Edit item" : "New item");
 
         Label title = new Label(edit ? "Edit item" : "Add a new item");

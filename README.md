@@ -27,4 +27,4 @@ All data is lost when the app closes — export first if you want to keep it.
 
 ## Test hooks
 
-`KEYVAULT_DEMO=1` seeds sample data and skips the lock screen. `KEYVAULT_SHOT=/path.png` saves a snapshot and exits; combine with `KEYVAULT_VIEW=all|fav|soon|dialog`, `KEYVAULT_SELECT=1` and `KEYVAULT_DARK=true`, `KEYVAULT_DB=stage` (demo mode seeds dev, test and stage).
+`KEYVAULT_DEMO=1` seeds sample data and skips the lock screen. `KEYVAULT_SHOT=/path.png` saves a snapshot and exits; combine with `KEYVAULT_VIEW=all|fav|soon|dialog`, `KEYVAULT_SELECT=1` and `KEYVAULT_DARK=true`, `KEYVAULT_ICON=/path.png` (export the app icon), `KEYVAULT_DB=stage` (demo mode seeds dev, test and stage).

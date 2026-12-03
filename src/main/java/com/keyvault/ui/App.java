@@ -74,6 +74,16 @@ public final class App extends Application implements MainView.Host {
         scene.getAccelerators().put(new KeyCodeCombination(KeyCode.F, KeyCombination.SHORTCUT_DOWN), () -> { if (!locked) main.focusSearch(); });
         scene.getAccelerators().put(new KeyCodeCombination(KeyCode.L, KeyCombination.SHORTCUT_DOWN), () -> { if (!locked) lockNow(); });
         stage.setTitle("KeyVault");
+        stage.getIcons().addAll(AppIcon.images());
+        setDockIcon();
+        String iconOut = System.getenv("KEYVAULT_ICON");
+        if (iconOut != null) {
+            try {
+                javax.imageio.ImageIO.write(AppIcon.awt(512), "png", new File(iconOut));
+            } catch (Exception ex) {
+                ex.printStackTrace();
+            }
+        }
         stage.setMinWidth(900);
         stage.setMinHeight(560);
         stage.setScene(scene);
@@ -99,6 +109,17 @@ public final class App extends Application implements MainView.Host {
         stage.show();
         String shot = System.getenv("KEYVAULT_SHOT");
         if (shot != null) scheduleShot(shot);
+    }
+
+    private static void setDockIcon() {
+        try {
+            if (java.awt.Taskbar.isTaskbarSupported()
+                    && java.awt.Taskbar.getTaskbar().isSupported(java.awt.Taskbar.Feature.ICON_IMAGE)) {
+                java.awt.Taskbar.getTaskbar().setIconImage(AppIcon.awt(512));
+            }
+        } catch (Exception | Error ignored) {
+            // The window icon is already set; the Dock icon is optional.
+        }
     }
 
     private KeyStore store() { return ws.active(); }
