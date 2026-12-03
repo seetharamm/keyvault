@@ -41,3 +41,7 @@ The **Samples** toolbar button adds ~23 example key/values to the active databas
 ## Masking
 
 Values are shown in clear. Only password-type entries (key or category containing pass, password, pwd, secret, token, private or credential) are masked and get Reveal/Hide.
+
+## Panels
+
+ The ☰ button hides/shows the left navigation panel and ▨ hides/shows the right details panel. The choice is remembered. (`KEYVAULT_PANELS=none` starts with both hidden.)

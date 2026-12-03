@@ -76,6 +76,11 @@ final class MainView extends BorderPane {
     private final VBox detail = new VBox(10);
     private String view = "dashboard";
     private boolean revealed;
+    private static final java.util.prefs.Preferences PREFS = java.util.prefs.Preferences.userNodeForPackage(MainView.class);
+    private final javafx.beans.property.BooleanProperty leftOpen =
+            new javafx.beans.property.SimpleBooleanProperty(System.getenv("KEYVAULT_PANELS") == null && PREFS.getBoolean("leftOpen", true));
+    private final javafx.beans.property.BooleanProperty rightOpen =
+            new javafx.beans.property.SimpleBooleanProperty(System.getenv("KEYVAULT_PANELS") == null && PREFS.getBoolean("rightOpen", true));
 
     MainView(KeyStore store, Host host) {
         this.store = store;
@@ -84,7 +89,9 @@ final class MainView extends BorderPane {
         setTop(buildToolbar());
         sidebar.getStyleClass().add("sidebar");
         sidebar.setPrefWidth(220);
-        setLeft(sidebar);
+        setLeft(leftOpen.get() ? sidebar : null);
+        leftOpen.addListener((o, a, v) -> { setLeft(v ? sidebar : null); PREFS.putBoolean("leftOpen", v); });
+        rightOpen.addListener((o, a, v) -> PREFS.putBoolean("rightOpen", v));
         centre.getStyleClass().add("centre");
         setCenter(centre);
         buildTable();
@@ -100,6 +107,14 @@ final class MainView extends BorderPane {
     void showView(String v) { view = v; refresh(); }
 
     private Node buildToolbar() {
+        Button toggleLeft = new Button("☰");
+        toggleLeft.getStyleClass().add("subtle");
+        toggleLeft.setTooltip(new Tooltip("Show/hide navigation panel"));
+        toggleLeft.setOnAction(a -> leftOpen.set(!leftOpen.get()));
+        Button toggleRight = new Button("▨");
+        toggleRight.getStyleClass().add("subtle");
+        toggleRight.setTooltip(new Tooltip("Show/hide details panel"));
+        toggleRight.setOnAction(a -> rightOpen.set(!rightOpen.get()));
         Label brand = new Label("🔑  KeyVault");
         brand.getStyleClass().add("brand");
         search.setPromptText("Search keys, categories, notes   (Ctrl+F)");
@@ -146,12 +161,12 @@ final class MainView extends BorderPane {
         Region sp1 = new Region(), sp2 = new Region();
         HBox.setHgrow(sp1, Priority.ALWAYS);
         HBox.setHgrow(sp2, Priority.ALWAYS);
-        HBox bar = new HBox(8, brand, dbBox, sp1, search, sp2, add, samples, exp, imp, theme, lock);
+        HBox bar = new HBox(8, toggleLeft, brand, dbBox, sp1, search, sp2, add, samples, exp, imp, theme, toggleRight, lock);
         for (Node n : List.of(brand, dbBox, add, samples, exp, imp, theme, lock)) {
             if (n instanceof Region r) r.setMinWidth(Region.USE_PREF_SIZE);
             else if (n instanceof Label l) l.setMinWidth(Region.USE_PREF_SIZE);
         }
-        for (Button b : List.of(add, samples, exp, imp, theme, lock, dbNew, dbRen, dbDel)) b.setMinWidth(Region.USE_PREF_SIZE);
+        for (Button b : List.of(toggleLeft, toggleRight, add, samples, exp, imp, theme, lock, dbNew, dbRen, dbDel)) b.setMinWidth(Region.USE_PREF_SIZE);
         bar.setAlignment(Pos.CENTER_LEFT);
         bar.getStyleClass().add("toolbar");
         return bar;
@@ -405,6 +420,8 @@ final class MainView extends BorderPane {
         detail.setPadding(new Insets(18));
         detail.setPrefWidth(290);
         detail.setMinWidth(290);
+        detail.visibleProperty().bind(rightOpen);
+        detail.managedProperty().bind(rightOpen);
     }
 
     private TableColumn<Entry, String> col(String name, java.util.function.Function<Entry, String> f, double w) {
