@@ -82,6 +82,10 @@ public final class App extends Application implements MainView.Host {
         stage.setTitle("KeyVault");
         stage.getIcons().addAll(AppIcon.images());
         setDockIcon();
+        String iconDir = System.getenv("KEYVAULT_ICON_DIR");
+        if (iconDir != null) {
+            try { AppIcon.exportAll(new File(iconDir)); } catch (Exception ex) { ex.printStackTrace(); }
+        }
         String iconOut = System.getenv("KEYVAULT_ICON");
         if (iconOut != null) {
             try {

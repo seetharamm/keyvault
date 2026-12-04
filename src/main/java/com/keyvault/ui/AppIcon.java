@@ -22,10 +22,22 @@ final class AppIcon {
 
     private AppIcon() {}
 
+    /** Prefers the bundled PNGs (reliable on software-rendered/remote desktops); draws them only if missing. */
     static List<Image> images() {
         List<Image> out = new ArrayList<>();
-        for (int s : SIZES) out.add(render(s));
+        for (int s : SIZES) {
+            Image img = null;
+            try (java.io.InputStream in = AppIcon.class.getResourceAsStream("/icons/icon-" + s + ".png")) {
+                if (in != null) img = new Image(in);
+            } catch (java.io.IOException ignored) { /* fall back to drawing */ }
+            out.add(img == null || img.isError() ? render(s) : img);
+        }
         return out;
+    }
+
+    static void exportAll(java.io.File dir) throws java.io.IOException {
+        dir.mkdirs();
+        for (int s : SIZES) javax.imageio.ImageIO.write(awt(s), "png", new java.io.File(dir, "icon-" + s + ".png"));
     }
 
     static BufferedImage awt(int size) {
