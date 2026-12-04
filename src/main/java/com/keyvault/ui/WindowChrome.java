@@ -42,7 +42,26 @@ final class WindowChrome {
         WindowChrome w = new WindowChrome(stage);
         stage.initStyle(javafx.stage.StageStyle.UNDECORATED);
         w.enableResize(scene);
+        w.fitToScreen();
+        scene.getAccelerators().put(new javafx.scene.input.KeyCodeCombination(javafx.scene.input.KeyCode.F11), w::toggleMax);
+        scene.getAccelerators().put(new javafx.scene.input.KeyCodeCombination(javafx.scene.input.KeyCode.ENTER,
+                javafx.scene.input.KeyCombination.ALT_DOWN), w::toggleMax);
         return w.titleBar();
+    }
+
+    /** Keep the window (and its title bar) inside the visible area; start maximised on small screens such as VDI. */
+    private void fitToScreen() {
+        Rectangle2D v = Screen.getPrimary().getVisualBounds();
+        stage.setMinWidth(Math.min(900, v.getWidth()));
+        stage.setMinHeight(Math.min(560, v.getHeight()));
+        stage.setOnShown(e -> {
+            if (v.getWidth() < 1280 || v.getHeight() < 800) {
+                if (!maximised) toggleMax();
+            } else {
+                stage.setX(Math.max(v.getMinX(), Math.min(stage.getX(), v.getMaxX() - stage.getWidth())));
+                stage.setY(Math.max(v.getMinY(), Math.min(stage.getY(), v.getMaxY() - stage.getHeight())));
+            }
+        });
     }
 
     private HBox titleBar() {

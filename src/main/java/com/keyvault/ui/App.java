@@ -97,8 +97,10 @@ public final class App extends Application implements MainView.Host {
                 ex.printStackTrace();
             }
         }
-        stage.setMinWidth(900);
-        stage.setMinHeight(560);
+        if (!WindowChrome.wanted()) {
+            stage.setMinWidth(900);
+            stage.setMinHeight(560);
+        }
         stage.setScene(scene);
 
         ws.addStoreListener(() -> Platform.runLater(() -> { scheduleSave(); if (main != null && !locked) main.refresh(); }));
