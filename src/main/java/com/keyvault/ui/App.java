@@ -118,6 +118,7 @@ public final class App extends Application implements MainView.Host {
         } else {
             showLock();
         }
+        installShutdownHandling();
         stage.show();
         String shot = System.getenv("KEYVAULT_SHOT");
         if (shot != null) scheduleShot(shot);
@@ -178,6 +179,32 @@ public final class App extends Application implements MainView.Host {
         } catch (Exception ex) {
             toast("Auto-save failed: " + ex.getMessage());
         }
+    }
+
+    /**
+     * Ctrl+C / kill in the launching console: save the vault and close the window. When started through Maven the
+     * app runs in a child JVM that would otherwise outlive the stopped parent, so exit when that parent goes away.
+     */
+    private void installShutdownHandling() {
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            Vault v = vault;
+            if (v == null) return;
+            try { v.save(ws.snapshot(), ws.activeName()); } catch (Exception ignored) { /* best effort */ }
+        }, "keyvault-shutdown"));
+        ProcessHandle.current().parent().ifPresent(parent -> {
+            boolean maven = parent.info().commandLine().map(c -> c.contains("plexus-classworlds") || c.contains("maven")).orElse(false);
+            if (!maven) return;
+            Thread t = new Thread(() -> {
+                while (parent.isAlive()) {
+                    try { Thread.sleep(1000); } catch (InterruptedException e) { return; }
+                }
+                Platform.runLater(() -> { stop(); Platform.exit(); });
+                try { Thread.sleep(3000); } catch (InterruptedException ignored) { /* exiting */ }
+                System.exit(0);
+            }, "keyvault-parent-watch");
+            t.setDaemon(true);
+            t.start();
+        });
     }
 
     @Override
