@@ -192,8 +192,10 @@ public final class App extends Application implements MainView.Host {
             try { v.save(ws.snapshot(), ws.activeName()); } catch (Exception ignored) { /* best effort */ }
         }, "keyvault-shutdown"));
         ProcessHandle.current().parent().ifPresent(parent -> {
-            boolean maven = parent.info().commandLine().map(c -> c.contains("plexus-classworlds") || c.contains("maven")).orElse(false);
-            if (!maven) return;
+            String cmd = parent.info().command().orElse("").toLowerCase();
+            boolean desktopLauncher = cmd.contains("explorer") || cmd.contains("launchd") || cmd.contains("systemd")
+                    || cmd.endsWith("/init") || cmd.contains("finder");
+            if (desktopLauncher) return;
             Thread t = new Thread(() -> {
                 while (parent.isAlive()) {
                     try { Thread.sleep(1000); } catch (InterruptedException e) { return; }
