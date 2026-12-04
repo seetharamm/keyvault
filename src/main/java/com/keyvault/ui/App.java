@@ -227,15 +227,61 @@ public final class App extends Application implements MainView.Host {
     @Override
     public void copy(String text, String what) {
         Clipboard cb = Clipboard.getSystemClipboard();
-        ClipboardContent c = new ClipboardContent();
-        c.putString(text);
-        cb.setContent(c);
+        boolean ok = false;
+        try {
+            ClipboardContent c = new ClipboardContent();
+            c.putString(text);
+            ok = cb.setContent(c) && text.equals(cb.getString());
+        } catch (RuntimeException ex) {
+            ok = false;
+        }
+        if (!ok) ok = copyViaAwt(text);
+        if (!ok) { showCopyFallback(text, what); return; }
         toast(what + " copied — clipboard clears in " + CLIPBOARD_CLEAR_SECONDS + " s");
         PauseTransition clear = new PauseTransition(Duration.seconds(CLIPBOARD_CLEAR_SECONDS));
         clear.setOnFinished(e -> {
-            if (cb.hasString() && text.equals(cb.getString())) cb.clear();
+            try {
+                if (cb.hasString() && text.equals(cb.getString())) cb.clear();
+            } catch (RuntimeException ignored) { /* clipboard busy */ }
         });
         clear.play();
+    }
+
+    /** Remote desktops (VDI/RDP/Citrix) sometimes reject the JavaFX clipboard but accept the AWT one. */
+    private static boolean copyViaAwt(String text) {
+        try {
+            java.awt.datatransfer.StringSelection sel = new java.awt.datatransfer.StringSelection(text);
+            java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().setContents(sel, sel);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private void showCopyFallback(String text, String what) {
+        Stage d = new Stage();
+        d.initOwner(stage);
+        d.initModality(javafx.stage.Modality.WINDOW_MODAL);
+        d.setTitle("Copy " + what);
+        javafx.scene.control.Label msg = new javafx.scene.control.Label(
+                "The system clipboard is not available here (common in remote desktops). Select the text below and copy it manually.");
+        msg.setWrapText(true);
+        javafx.scene.control.TextArea area = new javafx.scene.control.TextArea(text);
+        area.setEditable(false);
+        area.setWrapText(true);
+        area.setPrefRowCount(Math.min(8, Math.max(2, text.split("\\R", -1).length)));
+        javafx.scene.control.Button close = new javafx.scene.control.Button("Close");
+        close.setOnAction(e -> d.close());
+        javafx.scene.layout.VBox box = new javafx.scene.layout.VBox(10, msg, area, close);
+        box.setPadding(new javafx.geometry.Insets(16));
+        box.setAlignment(javafx.geometry.Pos.CENTER_RIGHT);
+        box.getStyleClass().addAll("root", "dialog");
+        if (dark) box.getStyleClass().add("dark");
+        Scene sc = new Scene(box, 460, 220);
+        sc.getStylesheets().add(App.class.getResource("/keyvault.css").toExternalForm());
+        d.setScene(sc);
+        d.setOnShown(e -> { area.requestFocus(); area.selectAll(); });
+        d.showAndWait();
     }
 
     @Override
