@@ -39,7 +39,7 @@ import javafx.util.Duration;
 
 public final class App extends Application implements MainView.Host {
 
-    private static final int IDLE_LOCK_SECONDS = 300;
+    private static final int IDLE_LOCK_SECONDS = 900;
     private static final int CLIPBOARD_CLEAR_SECONDS = 20;
 
     private final Workspace ws = new Workspace(Clock.systemUTC(), "dev");

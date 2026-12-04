@@ -14,7 +14,7 @@ mvn test            # unit tests
 ## Features
 
 - Encrypted file storage: all databases auto-save to `~/.keyvault/vault.kvdb` (AES-256-GCM, key from your master password via PBKDF2 210k; atomic writes, previous copy kept as `.bak`, file mode 600). First run asks you to create the master password; later runs ask for it to unlock. **A forgotten master password cannot be recovered.** Set `KEYVAULT_HOME` to use another folder.
-- Lock screen (lockout delay after 3 bad attempts, auto-lock after 5 min idle)
+- Lock screen (lockout delay after 3 bad attempts, auto-lock after 15 min idle)
 - Multiple databases (dev, test, stage, …): pick one in the toolbar, ＋ create, ✎ rename, 🗑 delete. Each has its own items and categories; export/import applies to the selected one. Starts with `dev`.
 - Dashboard: totals, favorites, expiring soon, memory use, items by category
 - Create / edit / delete / favorite items with category, note and optional expiry (5 min – 30 days; expired items are purged automatically)
