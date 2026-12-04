@@ -45,3 +45,7 @@ Values are shown in clear. Only password-type entries (key or category containin
 ## Panels
 
  The ☰ button hides/shows the left navigation panel and ▨ hides/shows the right details panel. The choice is remembered. (`KEYVAULT_PANELS=none` starts with both hidden.)
+
+## Window frame
+
+On Windows/Linux the app draws its own title bar (drag to move, double-click to maximise, minimise/maximise/close buttons, drag edges to resize) so it works on remote desktops (VDI) where the native title bar is missing. macOS keeps the native bar; `KEYVAULT_CHROME=1` forces the custom one.

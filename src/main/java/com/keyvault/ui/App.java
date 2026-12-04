@@ -70,9 +70,12 @@ public final class App extends Application implements MainView.Host {
         toast.setMouseTransparent(true);
         StackPane.setAlignment(toast, Pos.BOTTOM_CENTER);
         StackPane.setMargin(toast, new Insets(0, 0, 28, 0));
-        root.getChildren().addAll(content, toast);
+        javafx.scene.layout.VBox frame = new javafx.scene.layout.VBox(content);
+        javafx.scene.layout.VBox.setVgrow(content, javafx.scene.layout.Priority.ALWAYS);
+        root.getChildren().addAll(frame, toast);
 
         Scene scene = new Scene(root, 1180, 740);
+        if (WindowChrome.wanted()) frame.getChildren().add(0, WindowChrome.install(stage, scene));
         scene.getStylesheets().add(App.class.getResource("/keyvault.css").toExternalForm());
         scene.addEventFilter(MouseEvent.ANY, e -> lastActive = System.currentTimeMillis());
         scene.addEventFilter(javafx.scene.input.KeyEvent.ANY, e -> lastActive = System.currentTimeMillis());

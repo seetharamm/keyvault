@@ -141,3 +141,10 @@
 .table-cell.cat-5 { -fx-text-fill: -c5; -fx-font-weight: bold; }
 .detail-title { -fx-text-fill: -accent; }
 .nav-item:selected { -fx-text-fill: -accent; }
+
+.chrome-bar { -fx-background-color: -surface; -fx-min-height: 34; -fx-pref-height: 34; -fx-border-color: -border; -fx-border-width: 0 0 1 0; }
+.chrome-title { -fx-font-size: 12px; -fx-text-fill: -muted; }
+.chrome-btn { -fx-background-color: transparent; -fx-background-radius: 0; -fx-border-color: transparent; -fx-padding: 0 18 0 18; -fx-pref-height: 34; -fx-text-fill: -text; }
+.chrome-btn:hover { -fx-background-color: derive(-surface, -10%); }
+.dark .chrome-btn:hover { -fx-background-color: derive(-surface, 14%); }
+.chrome-close:hover { -fx-background-color: #c42b1c; -fx-text-fill: white; }
